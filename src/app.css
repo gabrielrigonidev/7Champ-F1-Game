@@ -1,0 +1,184 @@
+:root {
+	--bg: #0b0b10;
+	--bg-elevated: #16161e;
+	--bg-elevated-2: #1e1e28;
+	--border: #2a2a35;
+	--text: #f2f2f5;
+	--text-dim: #9a9aa8;
+	--accent: #e10600;
+	--accent-hover: #ff2318;
+	--accent-text: #ffffff;
+	--warning: #f5c518;
+	--radius: 0.5rem;
+	--font-body: 'Titillium Web', system-ui, -apple-system, sans-serif;
+}
+
+* {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	margin: 0;
+	padding: 0;
+	background: var(--bg);
+	color: var(--text);
+	font-family: var(--font-body);
+}
+
+a {
+	color: var(--warning);
+}
+
+a:hover {
+	color: var(--accent-hover);
+}
+
+h1,
+h2,
+h3 {
+	font-weight: 900;
+	letter-spacing: 0.02em;
+	margin: 0 0 0.5rem;
+}
+
+.btn {
+	font-family: inherit;
+	font-weight: 700;
+	font-size: 0.95rem;
+	color: var(--accent-text);
+	background: var(--accent);
+	border: none;
+	border-radius: var(--radius);
+	padding: 0.6rem 1.2rem;
+	cursor: pointer;
+	transition:
+		transform 0.12s ease,
+		background 0.12s ease;
+}
+
+.btn:hover:not(:disabled) {
+	background: var(--accent-hover);
+	transform: translateY(-1px);
+}
+
+.btn:active:not(:disabled) {
+	transform: translateY(0) scale(0.97);
+}
+
+.btn:disabled {
+	opacity: 0.4;
+	cursor: not-allowed;
+}
+
+.btn-secondary {
+	background: var(--bg-elevated-2);
+	color: var(--text);
+	border: 1px solid var(--border);
+}
+
+.btn-secondary:hover:not(:disabled) {
+	background: var(--bg-elevated);
+	transform: translateY(-1px);
+}
+
+.card {
+	background: var(--bg-elevated);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	padding: 1rem 1.25rem;
+}
+
+table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+th,
+td {
+	text-align: left;
+	padding: 0.5rem 0.7rem;
+	border-bottom: 1px solid var(--border);
+}
+
+th {
+	color: var(--text-dim);
+	font-size: 0.8rem;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+
+tr.player {
+	background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.table-scroll {
+	overflow-x: auto;
+}
+
+.pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	padding: 0.3rem 0.9rem;
+	border-radius: 999px;
+	background: var(--bg-elevated-2);
+	border: 1px solid var(--border);
+	font-size: 0.75rem;
+	font-weight: 700;
+	letter-spacing: 0.03em;
+	text-transform: uppercase;
+	color: var(--warning);
+}
+
+.icon-circle {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 3rem;
+	height: 3rem;
+	border-radius: 50%;
+	background: var(--bg-elevated-2);
+	border: 1px solid var(--border);
+	flex-shrink: 0;
+}
+
+.spinner {
+	display: inline-block;
+	width: 1.1em;
+	height: 1.1em;
+	border: 0.18em solid var(--border);
+	border-top-color: var(--accent);
+	border-radius: 50%;
+	animation: spin 0.7s linear infinite;
+	vertical-align: -0.2em;
+	margin-right: 0.5em;
+}
+
+@keyframes spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+/* Diagonal "speed stripes" motif, echoing the official F1 site's header pattern. */
+.speed-stripes {
+	background-image: repeating-linear-gradient(
+		-45deg,
+		color-mix(in srgb, var(--accent) 10%, transparent) 0,
+		color-mix(in srgb, var(--accent) 10%, transparent) 2px,
+		transparent 2px,
+		transparent 14px
+	);
+	background-size: 200% 200%;
+	animation: stripe-drift 12s linear infinite;
+}
+
+@keyframes stripe-drift {
+	from {
+		background-position: 0 0;
+	}
+	to {
+		background-position: 200px 0;
+	}
+}

@@ -1,0 +1,251 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { MODE_NAMES } from '$lib/format';
+	import { BUDGET_CAP_STARTING_BUDGET, STARTING_BUDGET } from '$lib/ratingEngine/rerollCostCurve';
+	import PixelArt from '$lib/components/PixelArt.svelte';
+	import { DUEL_PALETTE, DUEL_ROWS, FRANKENSTEIN_PALETTE, FRANKENSTEIN_ROWS } from '$lib/pixelArt';
+
+	const modeOptions = [
+		{
+			mode: 1 as const,
+			title: MODE_NAMES[1],
+			desc: '2 drivers, 1 shared car. Pure skill comparison.',
+			icon: DUEL_ROWS,
+			palette: DUEL_PALETTE,
+			iconCell: 2.4
+		},
+		{
+			mode: 2 as const,
+			title: MODE_NAMES[2],
+			desc: '1 driver + a car built from a mismatched engine and chassis.',
+			icon: FRANKENSTEIN_ROWS,
+			palette: FRANKENSTEIN_PALETTE,
+			iconCell: 3.2
+		}
+	];
+
+	let budgetCapEnabled = $state(false);
+	let loading = $state(false);
+	let errorMessage = $state<string | null>(null);
+
+	async function createChallenge(mode: 1 | 2) {
+		loading = true;
+		errorMessage = null;
+		try {
+			const res = await fetch('/api/rivals', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ mode, budgetCap: budgetCapEnabled })
+			});
+			if (!res.ok) {
+				const body = (await res.json().catch(() => null)) as { message?: string } | null;
+				throw new Error(body?.message ?? `Failed to create challenge: ${res.status}`);
+			}
+			const challenge = (await res.json()) as { id: string };
+			goto(resolve(`/rivals/${challenge.id}`));
+		} catch (err) {
+			errorMessage = err instanceof Error ? err.message : 'Failed to create challenge';
+		} finally {
+			loading = false;
+		}
+	}
+</script>
+
+<main>
+	<h1>Grid Rivals</h1>
+	<p class="subtitle">
+		Create a link and send it to up to 2 friends. Everyone races the same 5 tracks, drafts their own
+		grid, and gets exactly 1 attempt — see who ends up on top.
+	</p>
+
+	<button
+		type="button"
+		class="budget-cap-toggle"
+		class:active={budgetCapEnabled}
+		onclick={() => (budgetCapEnabled = !budgetCapEnabled)}
+		aria-pressed={budgetCapEnabled}
+	>
+		<span class="switch-track"><span class="switch-knob"></span></span>
+		<span class="toggle-copy">
+			<strong>Budget Cap {budgetCapEnabled ? 'On' : 'Off'}</strong>
+			<span>
+				{#if budgetCapEnabled}
+					Starting budget cut to <strong>{BUDGET_CAP_STARTING_BUDGET}</strong> (from {STARTING_BUDGET}).
+					Applies to everyone who joins this challenge.
+				{:else}
+					Optional harder ruleset for this challenge — tightens everyone's starting budget.
+				{/if}
+			</span>
+		</span>
+	</button>
+
+	<div class="modes">
+		{#each modeOptions as opt (opt.mode)}
+			<button class="mode-card" onclick={() => createChallenge(opt.mode)} disabled={loading}>
+				<PixelArt rows={opt.icon} palette={opt.palette} cell={opt.iconCell} label="" />
+				<div class="mode-copy">
+					<strong>{opt.title}</strong>
+					<span>{opt.desc}</span>
+				</div>
+			</button>
+		{/each}
+	</div>
+
+	{#if loading}
+		<p class="loading"><span class="spinner"></span>Creating challenge…</p>
+	{/if}
+	{#if errorMessage}
+		<p class="error">{errorMessage}</p>
+	{/if}
+</main>
+
+<style>
+	main {
+		max-width: 44rem;
+		margin: 0 auto;
+		padding: 3rem 1.5rem;
+	}
+
+	h1 {
+		margin-bottom: 0.75rem;
+	}
+
+	.subtitle {
+		color: var(--text-dim);
+		margin: 0 0 1.5rem;
+		max-width: 34rem;
+	}
+
+	.budget-cap-toggle {
+		display: flex;
+		align-items: center;
+		gap: 0.9rem;
+		width: 100%;
+		text-align: left;
+		font-family: inherit;
+		color: var(--text);
+		background: var(--bg-elevated);
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		padding: 0.9rem 1.1rem;
+		margin-bottom: 1rem;
+		cursor: pointer;
+		transition: border-color 0.15s ease;
+	}
+
+	.budget-cap-toggle:hover {
+		border-color: var(--text-dim);
+	}
+
+	.budget-cap-toggle.active {
+		border-color: var(--accent);
+		background: color-mix(in srgb, var(--accent) 8%, var(--bg-elevated));
+	}
+
+	.switch-track {
+		flex-shrink: 0;
+		position: relative;
+		width: 2.6rem;
+		height: 1.5rem;
+		border-radius: 999px;
+		background: var(--bg-elevated-2);
+		border: 1px solid var(--border);
+		transition: background 0.15s ease;
+	}
+
+	.budget-cap-toggle.active .switch-track {
+		background: var(--accent);
+		border-color: var(--accent);
+	}
+
+	.switch-knob {
+		position: absolute;
+		top: 0.14rem;
+		left: 0.14rem;
+		width: 1.1rem;
+		height: 1.1rem;
+		border-radius: 50%;
+		background: var(--text);
+		transition: transform 0.15s ease;
+	}
+
+	.budget-cap-toggle.active .switch-knob {
+		transform: translateX(1.1rem);
+		background: var(--accent-text);
+	}
+
+	.toggle-copy {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+	}
+
+	.toggle-copy span {
+		color: var(--text-dim);
+		font-size: 0.85rem;
+		line-height: 1.4;
+	}
+
+	.budget-cap-toggle.active .toggle-copy strong {
+		color: var(--accent-hover);
+	}
+
+	.modes {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+	}
+
+	.mode-card {
+		display: flex;
+		align-items: center;
+		gap: 1rem;
+		text-align: left;
+		font-family: inherit;
+		color: var(--text);
+		background: var(--bg-elevated);
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		padding: 1.1rem 1.3rem;
+		cursor: pointer;
+		transition:
+			border-color 0.15s ease,
+			transform 0.15s ease;
+	}
+
+	.mode-card:hover:not(:disabled) {
+		border-color: var(--accent);
+		transform: translateX(4px);
+	}
+
+	.mode-card:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+
+	.mode-copy {
+		display: flex;
+		flex-direction: column;
+		gap: 0.3rem;
+	}
+
+	.mode-card strong {
+		font-size: 1.05rem;
+	}
+
+	.mode-card span {
+		color: var(--text-dim);
+		font-size: 0.9rem;
+	}
+
+	.loading {
+		margin-top: 1rem;
+		color: var(--text-dim);
+	}
+
+	.error {
+		margin-top: 1rem;
+		color: var(--accent);
+	}
+</style>

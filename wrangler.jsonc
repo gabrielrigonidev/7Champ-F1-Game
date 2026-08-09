@@ -1,0 +1,21 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "7champ",
+	"compatibility_date": "2026-07-25",
+	"compatibility_flags": ["nodejs_als"],
+	"pages_build_output_dir": ".svelte-kit/cloudflare",
+	// "id" below is a placeholder for local dev only.
+	// Real deploy needs: wrangler kv namespace create CACHE (after `wrangler login`),
+	// then replace "id" here AND bind the same namespace name in the
+	// Cloudflare Pages dashboard (Settings > Functions > KV bindings) for Production/Preview.
+	"kv_namespaces": [{ "binding": "CACHE", "id": "local-dev-placeholder" }],
+	// Empty locally on purpose (Grid Rivals degrades to a clear 503, same as
+	// a missing KV binding, rather than crashing). Real deploy needs these
+	// set as Environment variables in the Cloudflare Pages dashboard
+	// (Settings > Environment variables) for Production AND Preview —
+	// SUPABASE_SERVICE_ROLE_KEY is a secret, never exposed to the browser.
+	"vars": {
+		"SUPABASE_URL": "",
+		"SUPABASE_SERVICE_ROLE_KEY": ""
+	}
+}
