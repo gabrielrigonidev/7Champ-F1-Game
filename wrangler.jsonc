@@ -3,17 +3,27 @@
 	"name": "7champ-f1-game",
 	"compatibility_date": "2026-07-25",
 	"compatibility_flags": ["nodejs_als"],
-	"pages_build_output_dir": ".svelte-kit/cloudflare",
+	// This deploys as a Workers project with static assets (not Pages) —
+	// matches how the Cloudflare dashboard project was actually created
+	// (Workers Builds Git integration, evidenced by its Build/Deploy/Version
+	// command settings). Deploy command in that dashboard must be
+	// `npx wrangler deploy`, NOT `wrangler pages deploy`.
+	"main": ".svelte-kit/cloudflare/_worker.js",
+	"assets": {
+		"binding": "ASSETS",
+		"directory": ".svelte-kit/cloudflare"
+	},
 	// "id" below is a placeholder for local dev only.
 	// Real deploy needs: wrangler kv namespace create CACHE (after `wrangler login`),
-	// then replace "id" here AND bind the same namespace name in the
-	// Cloudflare Pages dashboard (Settings > Functions > KV bindings) for Production/Preview.
+	// then replace "id" here with the real namespace id — read directly from
+	// this file at deploy time, no separate dashboard KV-binding step needed
+	// for a Workers project.
 	"kv_namespaces": [{ "binding": "CACHE", "id": "local-dev-placeholder" }],
 	// Empty locally on purpose (Grid Rivals degrades to a clear 503, same as
 	// a missing KV binding, rather than crashing). Real deploy needs these
-	// set as Environment variables in the Cloudflare Pages dashboard
-	// (Settings > Environment variables) for Production AND Preview —
-	// SUPABASE_SERVICE_ROLE_KEY is a secret, never exposed to the browser.
+	// set as Environment variables in the Cloudflare dashboard (Settings >
+	// Environment variables) for Production AND Preview — SUPABASE_SERVICE_ROLE_KEY
+	// is a secret, never exposed to the browser.
 	"vars": {
 		"SUPABASE_URL": "",
 		"SUPABASE_SERVICE_ROLE_KEY": ""
