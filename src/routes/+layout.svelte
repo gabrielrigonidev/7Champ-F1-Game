@@ -3,7 +3,7 @@
 	import '@fontsource/titillium-web/600.css';
 	import '@fontsource/titillium-web/700.css';
 	import '@fontsource/titillium-web/900.css';
-	import 'flag-icons/css/flag-icons.min.css';
+	import '$lib/styles/flags.css';
 	import '../app.css';
 	import favicon from '$lib/assets/favicon.svg';
 	import brandIcon from '$lib/assets/brand-icon.svg';

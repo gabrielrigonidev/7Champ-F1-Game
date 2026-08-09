@@ -13,12 +13,7 @@
 		"binding": "ASSETS",
 		"directory": ".svelte-kit/cloudflare"
 	},
-	// "id" below is a placeholder for local dev only.
-	// Real deploy needs: wrangler kv namespace create CACHE (after `wrangler login`),
-	// then replace "id" here with the real namespace id — read directly from
-	// this file at deploy time, no separate dashboard KV-binding step needed
-	// for a Workers project.
-	"kv_namespaces": [{ "binding": "CACHE", "id": "local-dev-placeholder" }],
+	"kv_namespaces": [{ "binding": "CACHE", "id": "4131c5d9791e4470a721248c67c5a45e" }],
 	// Empty locally on purpose (Grid Rivals degrades to a clear 503, same as
 	// a missing KV binding, rather than crashing). Real deploy needs these
 	// set as Environment variables in the Cloudflare dashboard (Settings >

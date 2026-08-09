@@ -1,0 +1,142 @@
+/* Trimmed copy of flag-icons' CSS (node_modules/flag-icons/css/flag-icons.min.css)
+   — the full package ships 271 flags (~250KB+ of SVGs); this game only ever
+   needs the ~40 nationalities that have appeared in real F1 history
+   (see NATIONALITY_COUNTRY_CODES in $lib/format.ts). Only the .fi/.fi-<code>
+   square-less (4x3) variant is included since NationalityFlag.svelte never
+   uses the .fis square variant. Regenerate by re-running the copy step in
+   that format.ts's country-code list if new nationalities are ever added. */
+.fi {
+	background-size: contain;
+	background-position: 50%;
+	background-repeat: no-repeat;
+	position: relative;
+	display: inline-block;
+	width: 1.333333em;
+	line-height: 1em;
+}
+.fi:before {
+	content: ' ';
+}
+.fi-ar {
+	background-image: url(../assets/flags/ar.svg);
+}
+.fi-at {
+	background-image: url(../assets/flags/at.svg);
+}
+.fi-au {
+	background-image: url(../assets/flags/au.svg);
+}
+.fi-be {
+	background-image: url(../assets/flags/be.svg);
+}
+.fi-br {
+	background-image: url(../assets/flags/br.svg);
+}
+.fi-ca {
+	background-image: url(../assets/flags/ca.svg);
+}
+.fi-ch {
+	background-image: url(../assets/flags/ch.svg);
+}
+.fi-cl {
+	background-image: url(../assets/flags/cl.svg);
+}
+.fi-cn {
+	background-image: url(../assets/flags/cn.svg);
+}
+.fi-co {
+	background-image: url(../assets/flags/co.svg);
+}
+.fi-cz {
+	background-image: url(../assets/flags/cz.svg);
+}
+.fi-de {
+	background-image: url(../assets/flags/de.svg);
+}
+.fi-dk {
+	background-image: url(../assets/flags/dk.svg);
+}
+.fi-ec {
+	background-image: url(../assets/flags/ec.svg);
+}
+.fi-es {
+	background-image: url(../assets/flags/es.svg);
+}
+.fi-fi {
+	background-image: url(../assets/flags/fi.svg);
+}
+.fi-fr {
+	background-image: url(../assets/flags/fr.svg);
+}
+.fi-gb {
+	background-image: url(../assets/flags/gb.svg);
+}
+.fi-hk {
+	background-image: url(../assets/flags/hk.svg);
+}
+.fi-hu {
+	background-image: url(../assets/flags/hu.svg);
+}
+.fi-id {
+	background-image: url(../assets/flags/id.svg);
+}
+.fi-ie {
+	background-image: url(../assets/flags/ie.svg);
+}
+.fi-in {
+	background-image: url(../assets/flags/in.svg);
+}
+.fi-it {
+	background-image: url(../assets/flags/it.svg);
+}
+.fi-jp {
+	background-image: url(../assets/flags/jp.svg);
+}
+.fi-li {
+	background-image: url(../assets/flags/li.svg);
+}
+.fi-mc {
+	background-image: url(../assets/flags/mc.svg);
+}
+.fi-mx {
+	background-image: url(../assets/flags/mx.svg);
+}
+.fi-my {
+	background-image: url(../assets/flags/my.svg);
+}
+.fi-nl {
+	background-image: url(../assets/flags/nl.svg);
+}
+.fi-nz {
+	background-image: url(../assets/flags/nz.svg);
+}
+.fi-pl {
+	background-image: url(../assets/flags/pl.svg);
+}
+.fi-pt {
+	background-image: url(../assets/flags/pt.svg);
+}
+.fi-ru {
+	background-image: url(../assets/flags/ru.svg);
+}
+.fi-se {
+	background-image: url(../assets/flags/se.svg);
+}
+.fi-th {
+	background-image: url(../assets/flags/th.svg);
+}
+.fi-us {
+	background-image: url(../assets/flags/us.svg);
+}
+.fi-uy {
+	background-image: url(../assets/flags/uy.svg);
+}
+.fi-ve {
+	background-image: url(../assets/flags/ve.svg);
+}
+.fi-za {
+	background-image: url(../assets/flags/za.svg);
+}
+.fi-zw {
+	background-image: url(../assets/flags/zw.svg);
+}

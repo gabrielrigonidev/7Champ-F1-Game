@@ -37,7 +37,6 @@
 		"wrangler": "^4.97.0"
 	},
 	"dependencies": {
-		"@fontsource/titillium-web": "^5.3.0",
-		"flag-icons": "^7.5.0"
+		"@fontsource/titillium-web": "^5.3.0"
 	}
 }

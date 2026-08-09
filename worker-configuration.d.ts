@@ -4,8 +4,8 @@
 interface __BaseEnv_Env {
 	CACHE: KVNamespace;
 	ASSETS: Fetcher;
-	SUPABASE_URL: '';
-	SUPABASE_SERVICE_ROLE_KEY: '';
+	SUPABASE_URL: "";
+	SUPABASE_SERVICE_ROLE_KEY: "";
 }
 declare namespace Cloudflare {
 	interface Env extends __BaseEnv_Env {}
