@@ -498,7 +498,24 @@
 				</div>
 			{/if}
 
-			<a class="btn next-season" href={resolve('/')}>Draw New Grid</a>
+			<div class="post-season-ctas">
+				<a class="btn" href={resolve('/')}>Draw New Grid</a>
+				<a class="btn btn-secondary" href={resolve('/album')}>
+					View Your Stickers{matchState.newStickerCount > 0
+						? ` (+${matchState.newStickerCount} new)`
+						: ''}
+				</a>
+				{#if matchState.mode !== null}
+					<a
+						class="btn btn-secondary"
+						href="{resolve(
+							'/rivals'
+						)}?mode={matchState.mode}&budgetCap={matchState.budgetCapEnabled}"
+					>
+						Challenge Friends With This Result
+					</a>
+				{/if}
+			</div>
 		</section>
 	{:else if matchState.currentTrack}
 		{#key matchState.raceIndex}
@@ -871,9 +888,14 @@
 		flex-wrap: wrap;
 	}
 
-	.next-season {
-		display: inline-block;
+	.post-season-ctas {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem;
 		margin-top: 1.25rem;
+	}
+
+	.post-season-ctas a {
 		text-decoration: none;
 	}
 

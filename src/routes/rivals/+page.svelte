@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { MODE_NAMES } from '$lib/format';
 	import { BUDGET_CAP_STARTING_BUDGET, STARTING_BUDGET } from '$lib/ratingEngine/rerollCostCurve';
 	import PixelArt from '$lib/components/PixelArt.svelte';
@@ -25,9 +26,16 @@
 		}
 	];
 
-	let budgetCapEnabled = $state(false);
+	// Prefilled (not locked) when arriving from a just-finished season's
+	// "Challenge Friends" link — the player can still freely toggle it.
+	let budgetCapEnabled = $state(page.url.searchParams.get('budgetCap') === 'true');
 	let loading = $state(false);
 	let errorMessage = $state<string | null>(null);
+
+	const prefillMode = $derived.by(() => {
+		const raw = page.url.searchParams.get('mode');
+		return raw === '1' || raw === '2' ? (Number(raw) as 1 | 2) : null;
+	});
 
 	async function createChallenge(mode: 1 | 2) {
 		loading = true;
@@ -80,9 +88,20 @@
 		</span>
 	</button>
 
+	{#if prefillMode !== null}
+		<p class="prefill-hint">
+			Picking up where you left off — <strong>{MODE_NAMES[prefillMode]}</strong> is highlighted below.
+		</p>
+	{/if}
+
 	<div class="modes">
 		{#each modeOptions as opt (opt.mode)}
-			<button class="mode-card" onclick={() => createChallenge(opt.mode)} disabled={loading}>
+			<button
+				class="mode-card"
+				class:prefilled={opt.mode === prefillMode}
+				onclick={() => createChallenge(opt.mode)}
+				disabled={loading}
+			>
 				<PixelArt rows={opt.icon} palette={opt.palette} cell={opt.iconCell} label="" />
 				<div class="mode-copy">
 					<strong>{opt.title}</strong>
@@ -115,6 +134,16 @@
 		color: var(--text-dim);
 		margin: 0 0 1.5rem;
 		max-width: 34rem;
+	}
+
+	.prefill-hint {
+		color: var(--text-dim);
+		font-size: 0.85rem;
+		margin: 0 0 0.75rem;
+	}
+
+	.prefill-hint strong {
+		color: var(--warning);
 	}
 
 	.budget-cap-toggle {
@@ -222,6 +251,10 @@
 	.mode-card:disabled {
 		opacity: 0.5;
 		cursor: not-allowed;
+	}
+
+	.mode-card.prefilled {
+		border-color: var(--accent);
 	}
 
 	.mode-copy {

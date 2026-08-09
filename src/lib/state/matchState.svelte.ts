@@ -79,6 +79,8 @@ class MatchState {
 	pendingGridPenalties = $state<GridPenalty[]>([]);
 	seasonComplete = $state(false);
 	raceHistory = $state<RaceResult[]>([]);
+	/** New, previously-uncollected stickers earned by the season that just completed. */
+	newStickerCount = $state(0);
 
 	// Grid Rivals — shareable-link challenge, up to 3 players: set only when
 	// this match was started via joinChallenge() rather than startDraft().
@@ -320,6 +322,7 @@ class MatchState {
 		this.revealedEventCount = 0;
 		this.seasonComplete = false;
 		this.raceHistory = [];
+		this.newStickerCount = 0;
 	}
 
 	runCurrentRace() {
@@ -408,7 +411,11 @@ class MatchState {
 			// Frankenstein Car (Mode 2) slots have no real team behind them.
 			hasRealTeam: !s.car.engine
 		}));
+		// recordMatch() dedups first-collect-wins with no return value — diff
+		// the collection size to know how many of this match's picks were new.
+		const before = Object.keys(stickerAlbumState.stickers).length;
 		stickerAlbumState.recordMatch(picks);
+		this.newStickerCount = Object.keys(stickerAlbumState.stickers).length - before;
 	}
 
 	// Best-effort: a failure here (e.g. flaky network, or a friend beating

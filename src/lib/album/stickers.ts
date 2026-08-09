@@ -81,3 +81,43 @@ export function buildStickersForPick(pick: StickerPick, now: string): Sticker[] 
 
 	return [driverSticker, teamSticker];
 }
+
+/** Fixed milestone ladder — deliberately NOT "collected out of N": the
+ * sticker universe has no static catalog (drivers/teams come dynamically
+ * from the Jolpica API per season), so there's nothing real to divide by.
+ * This just gives the player a next target to chase. */
+const MILESTONE_THRESHOLDS = [10, 25, 50, 100, 200, 400, 800] as const;
+/** Step size once past the last fixed threshold, so the bar stays
+ * meaningful indefinitely without pretending to know a real ceiling. */
+const MILESTONE_STEP = 400;
+
+export interface MilestoneProgress {
+	previousMilestone: number;
+	nextMilestone: number;
+	/** 0..1 progress from previousMilestone toward nextMilestone. */
+	progress: number;
+}
+
+export function stickerMilestoneProgress(count: number): MilestoneProgress {
+	let previous = 0;
+	for (const threshold of MILESTONE_THRESHOLDS) {
+		if (count >= threshold) {
+			previous = threshold;
+			continue;
+		}
+		return {
+			previousMilestone: previous,
+			nextMilestone: threshold,
+			progress: (count - previous) / (threshold - previous)
+		};
+	}
+	const last = MILESTONE_THRESHOLDS[MILESTONE_THRESHOLDS.length - 1];
+	const stepsPast = Math.floor((count - last) / MILESTONE_STEP);
+	previous = last + stepsPast * MILESTONE_STEP;
+	const next = previous + MILESTONE_STEP;
+	return {
+		previousMilestone: previous,
+		nextMilestone: next,
+		progress: (count - previous) / (next - previous)
+	};
+}

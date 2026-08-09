@@ -3,6 +3,8 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { matchState } from '$lib/state/matchState.svelte';
+	import { matchHistoryState } from '$lib/state/matchHistoryState.svelte';
+	import { stickerAlbumState } from '$lib/state/stickerAlbumState.svelte';
 	import { MODE_NAMES } from '$lib/format';
 	import { BUDGET_CAP_STARTING_BUDGET, STARTING_BUDGET } from '$lib/ratingEngine/rerollCostCurve';
 	import PixelArt from '$lib/components/PixelArt.svelte';
@@ -62,6 +64,15 @@
 	let showHowItWorks = $state(false);
 	let budgetCapEnabled = $state(false);
 
+	const hasHistory = $derived(matchHistoryState.entries.length > 0);
+	const bestEverDriverPosition = $derived(
+		matchHistoryState.entries.reduce<number | null>((best, e) => {
+			if (e.bestDriverPosition === null) return best;
+			return best === null ? e.bestDriverPosition : Math.min(best, e.bestDriverPosition);
+		}, null)
+	);
+	const totalStickers = $derived(Object.keys(stickerAlbumState.stickers).length);
+
 	async function pickMode(mode: 1 | 2) {
 		await matchState.startDraft(mode, budgetCapEnabled);
 		if (matchState.grid) {
@@ -97,6 +108,16 @@
 		<a class="rivals-cta" href={resolve('/rivals')}>
 			Racing solo? Try <strong>Grid Rivals</strong> — challenge up to 2 friends on the same grid →
 		</a>
+
+		{#if hasHistory}
+			<p class="recap">
+				{#if bestEverDriverPosition !== null}
+					Best finish yet: <strong>P{bestEverDriverPosition}</strong> in the Drivers' standings.
+				{/if}
+				<strong>{totalStickers}</strong> sticker{totalStickers === 1 ? '' : 's'} collected so far.
+				<a href={resolve('/history')}>View History</a> · <a href={resolve('/album')}>View Album</a>
+			</p>
+		{/if}
 
 		{#if showHowItWorks}
 			<ol class="how-it-works card" in:fly={{ y: -8, duration: 200 }}>
@@ -219,6 +240,16 @@
 
 	.rivals-cta:hover {
 		color: var(--text);
+	}
+
+	.recap {
+		margin-top: 0.6rem;
+		color: var(--text-dim);
+		font-size: 0.88rem;
+	}
+
+	.recap strong {
+		color: var(--warning);
 	}
 
 	.btn-lg {

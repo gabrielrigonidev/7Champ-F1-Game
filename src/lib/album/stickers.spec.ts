@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { buildStickersForPick, decadeOf, stickerKey, type StickerPick } from './stickers';
+import {
+	buildStickersForPick,
+	decadeOf,
+	stickerKey,
+	stickerMilestoneProgress,
+	type StickerPick
+} from './stickers';
 
 function pick(overrides: Partial<StickerPick> = {}): StickerPick {
 	return {
@@ -89,5 +95,41 @@ describe('buildStickersForPick', () => {
 		const stickers = buildStickersForPick(pick({ hasRealTeam: false }), '2026-01-01T00:00:00.000Z');
 		expect(stickers).toHaveLength(1);
 		expect(stickers[0].kind).toBe('driver');
+	});
+});
+
+describe('stickerMilestoneProgress', () => {
+	it('targets the first milestone from zero', () => {
+		expect(stickerMilestoneProgress(0)).toEqual({
+			previousMilestone: 0,
+			nextMilestone: 10,
+			progress: 0
+		});
+	});
+
+	it('sits exactly on a milestone boundary', () => {
+		expect(stickerMilestoneProgress(25)).toMatchObject({
+			previousMilestone: 25,
+			nextMilestone: 50,
+			progress: 0
+		});
+	});
+
+	it('computes fractional progress toward the next milestone', () => {
+		const p = stickerMilestoneProgress(90);
+		expect(p).toMatchObject({ previousMilestone: 50, nextMilestone: 100 });
+		expect(p.progress).toBeCloseTo(0.8);
+	});
+
+	it('keeps climbing by a fixed step past the last fixed threshold', () => {
+		expect(stickerMilestoneProgress(1150)).toMatchObject({
+			previousMilestone: 800,
+			nextMilestone: 1200
+		});
+		expect(stickerMilestoneProgress(1600)).toEqual({
+			previousMilestone: 1600,
+			nextMilestone: 2000,
+			progress: 0
+		});
 	});
 });
