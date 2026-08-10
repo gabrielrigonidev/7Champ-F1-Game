@@ -17,7 +17,21 @@
 		"binding": "ASSETS",
 		"directory": ".svelte-kit/cloudflare"
 	},
-	"kv_namespaces": [{ "binding": "CACHE", "id": "4131c5d9791e4470a721248c67c5a45e" }]
+	"kv_namespaces": [{ "binding": "CACHE", "id": "4131c5d9791e4470a721248c67c5a45e" }],
+	// Persisted request logs, viewable in the dashboard's Logs tab — needed
+	// while debugging the "Supabase not configured" issue (shows exactly
+	// which env var requireSupabase() saw as missing, without needing to
+	// keep a `wrangler tail` session open).
+	"observability": {
+		"enabled": true,
+		"head_sampling_rate": 1,
+		"logs": {
+			"enabled": true,
+			"head_sampling_rate": 1,
+			"persist": true,
+			"invocation_logs": true
+		}
+	}
 	// SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are deliberately NOT declared
 	// here as `vars` — `wrangler deploy` treats `vars` in this file as
 	// authoritative and re-syncs it on every deploy, which would wipe out
