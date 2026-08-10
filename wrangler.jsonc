@@ -1,27 +1,22 @@
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
-	// Diverges from main's "7champ-f1-game" on purpose — this branch
-	// (development-1) deploys to the separate "7champ-f1-game-dev"
-	// Cloudflare project used for testing against the test Supabase
-	// project. Don't carry this line's value across when merging back.
+	// This branch (development-1) deploys to the "7champ-f1-game-dev"
+	// Cloudflare project (test env). main's wrangler.jsonc has
+	// "7champ-f1-game" (prod) here instead — don't carry this value across
+	// when merging.
 	"name": "7champ-f1-game-dev",
 	"compatibility_date": "2026-07-25",
 	"compatibility_flags": ["nodejs_als"],
-	// This deploys as a Workers project with static assets (not Pages) —
-	// matches how the Cloudflare dashboard project was actually created
-	// (Workers Builds Git integration, evidenced by its Build/Deploy/Version
-	// command settings). Deploy command in that dashboard must be
-	// `npx wrangler deploy`, NOT `wrangler pages deploy`.
+	// Deploys as a Workers project with static assets, NOT Pages. Cloudflare
+	// project type is Workers Builds (Git-integrated). Dashboard "Deploy
+	// command" for this project must be `npx wrangler deploy`.
 	"main": ".svelte-kit/cloudflare/_worker.js",
 	"assets": {
 		"binding": "ASSETS",
 		"directory": ".svelte-kit/cloudflare"
 	},
 	"kv_namespaces": [{ "binding": "CACHE", "id": "4131c5d9791e4470a721248c67c5a45e" }],
-	// Persisted request logs, viewable in the dashboard's Logs tab — needed
-	// while debugging the "Supabase not configured" issue (shows exactly
-	// which env var requireSupabase() saw as missing, without needing to
-	// keep a `wrangler tail` session open).
+	// Persisted request logs — Cloudflare dashboard → project → Logs tab.
 	"observability": {
 		"enabled": true,
 		"head_sampling_rate": 1,
@@ -32,22 +27,21 @@
 			"invocation_logs": true
 		}
 	},
-	// SUPABASE_URL is not sensitive (it's a public project URL) — committed
-	// directly here rather than relying on the dashboard's "Variables and
-	// Secrets" Text field, which was observed disappearing on its own
-	// between deploys on this project (SUPABASE_SERVICE_ROLE_KEY, set as a
-	// Secret there, survived every deploy fine — only the plain-Text entry
-	// kept vanishing). This value is specific to the test Supabase project
-	// used on this branch; main's wrangler.jsonc points at prod instead.
+	// SUPABASE_URL: not sensitive (public project URL) — committed here
+	// rather than dashboard-set, because a plain "Text" dashboard variable
+	// was observed getting silently dropped between deploys (Secrets were
+	// unaffected). This is the TEST Supabase project's URL; main's
+	// wrangler.jsonc has prod's URL instead.
 	"vars": {
 		"SUPABASE_URL": "https://tuntrwkbbnrcrzcvictm.supabase.co"
 	}
-	// SUPABASE_SERVICE_ROLE_KEY stays dashboard-only (Settings > Variables
-	// and Secrets, as a Secret) — real credential, never committed. Its type
-	// is declared by hand in src/app.d.ts instead of via `wrangler types`,
-	// since that codegen only knows about bindings actually declared in
-	// this file. Locally (no dashboard), it's simply absent from
-	// platform.env — requireSupabase() in src/lib/server/platform.ts
-	// degrades to a clear 503, same as a missing KV binding, rather than
-	// crashing.
+	// SUPABASE_SERVICE_ROLE_KEY: the real secret, set ONLY via Cloudflare
+	// dashboard → this project → Settings → "Variables and Secrets" — the
+	// section at the TOP of that page ("used at runtime"). There's a
+	// same-named section further down under "Build" that looks identical
+	// but only affects the build step, not the deployed Worker — wrong one,
+	// easy to pick by mistake. Type declared by hand in src/app.d.ts since
+	// `wrangler types` only generates Env members for keys declared in this
+	// file. If unset (e.g. local dev), requireSupabase() in
+	// src/lib/server/platform.ts returns a clean 503 instead of crashing.
 }

@@ -20,11 +20,7 @@ export function requireSupabase(platform: App.Platform | undefined): SupabaseCon
 	const url = platform?.env.SUPABASE_URL;
 	const serviceRoleKey = platform?.env.SUPABASE_SERVICE_ROLE_KEY;
 	if (!url || !serviceRoleKey) {
-		// TEMPORARY diagnostic: lists which env KEY NAMES are visible to the
-		// Worker (never values) — revert once the "Supabase not configured"
-		// mystery is solved, this shouldn't ship long-term.
-		const keys = platform?.env ? Object.keys(platform.env).join(', ') : '(no platform.env at all)';
-		error(503, `Supabase not configured — env keys seen: [${keys}]`);
+		error(503, 'Supabase not configured');
 	}
 	// A trailing slash on the dashboard-pasted Project URL would otherwise
 	// produce a double slash when the REST client appends `/rest/v1/...`,

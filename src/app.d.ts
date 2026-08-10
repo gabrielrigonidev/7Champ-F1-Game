@@ -1,13 +1,10 @@
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
 declare global {
-	// SUPABASE_SERVICE_ROLE_KEY is a real secret, deliberately NOT declared
-	// in wrangler.jsonc's `vars` (see the comment there) — added here by
-	// hand so requireSupabase() still type-checks against
-	// `platform.env.SUPABASE_SERVICE_ROLE_KEY`, since `wrangler types` only
-	// generates Env members for bindings it can see in that file.
-	// SUPABASE_URL doesn't need this — it IS declared in wrangler.jsonc now,
-	// so `wrangler types` generates its Env member automatically.
+	// SUPABASE_SERVICE_ROLE_KEY isn't declared in wrangler.jsonc (it's a
+	// secret, set only via the Cloudflare dashboard — see wrangler.jsonc's
+	// comment), so `wrangler types` doesn't know about it. Declared here by
+	// hand so `platform.env.SUPABASE_SERVICE_ROLE_KEY` type-checks.
 	interface Env {
 		SUPABASE_SERVICE_ROLE_KEY: string;
 	}
