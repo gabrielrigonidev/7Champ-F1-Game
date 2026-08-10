@@ -26,5 +26,9 @@ export function requireSupabase(platform: App.Platform | undefined): SupabaseCon
 		const keys = platform?.env ? Object.keys(platform.env).join(', ') : '(no platform.env at all)';
 		error(503, `Supabase not configured — env keys seen: [${keys}]`);
 	}
-	return { url, serviceRoleKey };
+	// A trailing slash on the dashboard-pasted Project URL would otherwise
+	// produce a double slash when the REST client appends `/rest/v1/...`,
+	// which PostgREST 404s on — strip it so a copy-paste slip doesn't break
+	// every request.
+	return { url: url.replace(/\/+$/, ''), serviceRoleKey };
 }

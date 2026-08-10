@@ -67,7 +67,11 @@ export async function createChallenge(
 		})
 	});
 	if (!res.ok || !res.data?.[0]) {
-		throw new Error(`Failed to create Grid Rivals challenge: ${res.status}`);
+		// TEMPORARY: include the raw PostgREST error body — revert to the
+		// shorter message once the current deploy issue is diagnosed.
+		throw new Error(
+			`Failed to create Grid Rivals challenge: ${res.status} ${JSON.stringify(res.data)}`
+		);
 	}
 	return res.data[0];
 }

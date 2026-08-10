@@ -33,12 +33,17 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 	// Only the track schedule is shared across players (spec decision) — the
 	// seed drives pickMiniSeasonTracks() the same way it already does for a
 	// normal match, just fixed per-challenge instead of per-lockIn.
-	const challenge = await createChallenge(config, {
-		id: generateChallengeId(),
-		seed: randomSeed(),
-		mode: body.mode,
-		budgetCap: body.budgetCap
-	});
-
-	return json(challenge);
+	try {
+		const challenge = await createChallenge(config, {
+			id: generateChallengeId(),
+			seed: randomSeed(),
+			mode: body.mode,
+			budgetCap: body.budgetCap
+		});
+		return json(challenge);
+	} catch (err) {
+		// TEMPORARY diagnostic — surfaces the real upstream failure instead of
+		// SvelteKit's generic "Internal Error". Revert once resolved.
+		error(502, err instanceof Error ? err.message : 'Unknown error creating challenge');
+	}
 };
