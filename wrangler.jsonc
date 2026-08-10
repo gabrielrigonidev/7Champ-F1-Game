@@ -1,6 +1,10 @@
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
-	"name": "7champ-f1-game",
+	// Diverges from main's "7champ-f1-game" on purpose — this branch
+	// (development-1) deploys to the separate "7champ-f1-game-dev"
+	// Cloudflare project used for testing against the test Supabase
+	// project. Don't carry this line's value across when merging back.
+	"name": "7champ-f1-game-dev",
 	"compatibility_date": "2026-07-25",
 	"compatibility_flags": ["nodejs_als"],
 	// This deploys as a Workers project with static assets (not Pages) —
