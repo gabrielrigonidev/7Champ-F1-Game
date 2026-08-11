@@ -4,9 +4,11 @@
 	import { matchState } from '$lib/state/matchState.svelte';
 	import { MINI_SEASON_RACE_COUNT } from '$lib/sim/miniSeason';
 	import { MODE_NAMES, formatCarName, formatDriverName, formatLevel, statLevel } from '$lib/format';
+	import { costFromRating } from '$lib/ratingEngine/costFromRating';
 	import { EVENT_POLARITY, type RaceEvent } from '$lib/sim/types';
 	import RaceLoader from '$lib/components/RaceLoader.svelte';
 	import LightsOut from '$lib/components/LightsOut.svelte';
+	import LoadingOverlay from '$lib/components/LoadingOverlay.svelte';
 	import PixelArt from '$lib/components/PixelArt.svelte';
 	import TrackDiagram from '$lib/components/TrackDiagram.svelte';
 	import RatingBadge from '$lib/components/RatingBadge.svelte';
@@ -39,6 +41,34 @@
 
 	function nationalityForSlotIndex(slotIndex: number) {
 		return matchState.grid?.find((s) => s.slotIndex === slotIndex)?.driver.nationality ?? '';
+	}
+
+	// Grid Rivals only: which other joined player (if any) owns this slot —
+	// undefined for AI-filled slots and for the viewer's own slots (already
+	// highlighted separately via isPlayerPick).
+	function ownerForSlotIndex(slotIndex: number) {
+		const slot = matchState.grid?.find((s) => s.slotIndex === slotIndex);
+		return slot?.ownerName && slot.ownerName !== matchState.challengePlayerName
+			? slot.ownerName
+			: null;
+	}
+
+	function ownersForSlotIndices(slotIndices: number[]) {
+		return slotIndices.map(ownerForSlotIndex).filter((n): n is string => !!n);
+	}
+
+	// Budget Cap frames the same numbers as a real F1-style $ market cap;
+	// normal mode keeps the plain abstract-point display.
+	function formatBudget(value: number) {
+		return matchState.budgetCapEnabled ? `$${value}M` : `${value}`;
+	}
+
+	function lockInOrSubmit() {
+		if (matchState.challengeId) {
+			matchState.submitChallengeDraft();
+		} else {
+			matchState.lockIn();
+		}
 	}
 
 	// Reaction animation only fires for events naming one of the player's own
@@ -147,132 +177,93 @@
 		const timer = setTimeout(() => matchState.revealNextEvent(), delay);
 		return () => clearTimeout(timer);
 	});
+
+	// Grid Rivals: while waiting for the other joined players to finish
+	// drafting, poll until the shared grid locks.
+	$effect(() => {
+		if (!matchState.awaitingLock) return;
+		const timer = setInterval(() => matchState.checkLockStatus(), 3000);
+		return () => clearInterval(timer);
+	});
 </script>
 
 <main>
 	{#if !matchState.grid}
 		<p>No grid drawn yet. <a href={resolve('/')}>Go back and pick a mode</a>.</p>
 	{:else if !matchState.lockedIn}
-		<div class="statline card" class:budget-cap-active={matchState.budgetCapEnabled}>
-			<span class="pill">{matchState.mode !== null ? MODE_NAMES[matchState.mode] : ''}</span>
-			{#if matchState.budgetCapEnabled}
-				<span class="pill budget-cap-pill">Budget Cap</span>
+		{#if matchState.awaitingLock}
+			<section class="waiting-lock card" in:fade={{ duration: 250 }}>
+				<h1>Waiting for the lobby…</h1>
+				<p>
+					Your draft is submitted. Racing starts the moment everyone else in the challenge finishes
+					theirs.
+				</p>
+				{#if matchState.challengePlayers.length > 0}
+					<ul class="player-list">
+						{#each matchState.challengePlayers as p (p.playerName)}
+							<li>
+								<span>{p.playerName}</span>
+								<span class="pill" class:status-done={p.status === 'done'}>
+									{p.status === 'done' ? 'Drafted' : 'Drafting…'}
+								</span>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</section>
+		{:else}
+			<div class="statline card" class:budget-cap-active={matchState.budgetCapEnabled}>
+				<span class="pill">{matchState.mode !== null ? MODE_NAMES[matchState.mode] : ''}</span>
+				{#if matchState.budgetCapEnabled}
+					<span class="pill budget-cap-pill">Budget Cap</span>
+					<span
+						>Budget <strong class="budget-value">{formatBudget(matchState.budgetRemaining)}</strong>
+						/
+						{formatBudget(matchState.startingBudgetForMatch)}</span
+					>
+				{/if}
+				<span>Rerolls left <strong>{matchState.rerollsRemaining}</strong></span>
+				{#if matchState.budgetCapEnabled && matchState.nextRerollCost !== null}
+					<span>Next reroll costs {formatBudget(matchState.nextRerollCost)}</span>
+				{/if}
+			</div>
+
+			{#if matchState.errorMessage}
+				<p class="error">{matchState.errorMessage}</p>
 			{/if}
-			<span
-				>Budget <strong class="budget-value">{matchState.budgetRemaining}</strong> / {matchState.startingBudgetForMatch}</span
-			>
-			<span>Rerolls left <strong>{matchState.rerollsRemaining}</strong></span>
-			{#if matchState.nextRerollCost !== null}
-				<span>Next reroll costs {matchState.nextRerollCost}</span>
-			{/if}
-		</div>
 
-		{#if matchState.errorMessage}
-			<p class="error">{matchState.errorMessage}</p>
-		{/if}
+			<h1>Draft</h1>
 
-		<h1>Draft</h1>
-
-		{#if !matchState.revealScreenDismissed}
-			{#if matchState.mode === 2}
-				<EngineChassisDiagram>
-					{#snippet driverCard()}
-						<div
-							class="reveal-square"
-							class:revealed={matchState.revealStep > 0}
-							class:shuffling={shufflingSquareIndex === 0}
-						>
-							{#if shufflingSquareIndex === 0}
-								<span class="mystery shuffling-glyph">
-									<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
-								</span>
-							{:else if matchState.revealStep > 0}
-								<div in:fly={{ y: 10, duration: 250 }}>
-									<strong>{formatDriverName(matchState.playerSlots[0].driver)}</strong>
-									<span
-										><NationalityFlag nationality={matchState.playerSlots[0].driver.nationality} /> ·
-										{matchState.playerSlots[0].driver.sourceYear}</span
-									>
-									<RatingBadge value={matchState.playerSlots[0].driverRating} />
-								</div>
-							{:else}
-								<span class="mystery">
-									<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
-								</span>
-							{/if}
-						</div>
-					{/snippet}
-					{#snippet engineCard()}
-						<div
-							class="reveal-square"
-							class:revealed={matchState.revealStep > 1}
-							class:shuffling={shufflingSquareIndex === 1}
-						>
-							{#if shufflingSquareIndex === 1}
-								<span class="mystery shuffling-glyph">
-									<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
-								</span>
-							{:else if matchState.revealStep > 1}
-								<div in:fly={{ y: 10, duration: 250 }}>
-									<strong>{matchState.playerSlots[0].car.engine?.name}</strong>
-									<span>Engine · {matchState.playerSlots[0].car.engine?.sourceYear}</span>
-									<RatingBadge value={matchState.playerSlots[0].car.engine?.score ?? 0} />
-								</div>
-							{:else}
-								<span class="mystery">
-									<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
-								</span>
-							{/if}
-						</div>
-					{/snippet}
-					{#snippet chassisCard()}
-						<div
-							class="reveal-square"
-							class:revealed={matchState.revealComplete}
-							class:shuffling={shufflingSquareIndex === 2}
-						>
-							{#if shufflingSquareIndex === 2}
-								<span class="mystery shuffling-glyph">
-									<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
-								</span>
-							{:else if matchState.revealComplete}
-								<div in:fly={{ y: 10, duration: 250 }}>
-									<strong>{matchState.playerSlots[0].car.chassis?.name}</strong>
-									<span>Chassis · {matchState.playerSlots[0].car.chassis?.sourceYear}</span>
-									<RatingBadge value={matchState.playerSlots[0].car.chassis?.score ?? 0} />
-									{#if matchState.playerSlots[0].extremeMismatch}
-										<ExtremeMismatchBadge />
-									{/if}
-								</div>
-							{:else}
-								<span class="mystery">
-									<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
-								</span>
-							{/if}
-						</div>
-					{/snippet}
-				</EngineChassisDiagram>
-			{:else}
-				<div class="reveal-board">
-					<div class="reveal-row">
-						{#each matchState.playerSlots as slot, i (slot.slotIndex)}
+			{#if !matchState.revealScreenDismissed}
+				{#if matchState.mode === 2}
+					<EngineChassisDiagram>
+						{#snippet driverCard()}
 							<div
 								class="reveal-square"
-								class:revealed={matchState.revealStep > i}
-								class:shuffling={shufflingSquareIndex === i}
+								class:revealed={matchState.revealStep > 0}
+								class:shuffling={shufflingSquareIndex === 0}
 							>
-								{#if shufflingSquareIndex === i}
+								{#if shufflingSquareIndex === 0}
 									<span class="mystery shuffling-glyph">
 										<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
 									</span>
-								{:else if matchState.revealStep > i}
+								{:else if matchState.revealStep > 0}
 									<div in:fly={{ y: 10, duration: 250 }}>
-										<strong>{formatDriverName(slot.driver)}</strong>
+										<strong>{formatDriverName(matchState.playerSlots[0].driver)}</strong>
 										<span
-											><NationalityFlag nationality={slot.driver.nationality} /> · {slot.driver
-												.sourceYear}</span
+											><NationalityFlag
+												nationality={matchState.playerSlots[0].driver.nationality}
+											/> ·
+											{matchState.playerSlots[0].driver.sourceYear}</span
 										>
-										<RatingBadge value={slot.driverRating} />
+										<RatingBadge value={matchState.playerSlots[0].driverRating} />
+										{#if matchState.budgetCapEnabled}
+											<span class="cost-tag"
+												>{formatBudget(
+													costFromRating(matchState.playerSlots[0].driverRating)
+												)}</span
+											>
+										{/if}
 									</div>
 								{:else}
 									<span class="mystery">
@@ -280,115 +271,232 @@
 									</span>
 								{/if}
 							</div>
-						{/each}
-					</div>
-					<div class="reveal-row car-row">
-						<div
-							class="reveal-square"
-							class:revealed={matchState.revealComplete}
-							class:shuffling={shufflingSquareIndex === matchState.playerSlots.length}
-						>
-							{#if shufflingSquareIndex === matchState.playerSlots.length}
-								<span class="mystery shuffling-glyph">
-									<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
-								</span>
-							{:else if matchState.revealComplete}
-								<div in:fly={{ y: 10, duration: 250 }}>
-									<strong>{matchState.playerSlots[0].car.name}</strong>
-									<span>{matchState.playerSlots[0].car.sourceYear}</span>
-									<RatingBadge value={matchState.playerSlots[0].carRating} />
+						{/snippet}
+						{#snippet engineCard()}
+							<div
+								class="reveal-square"
+								class:revealed={matchState.revealStep > 1}
+								class:shuffling={shufflingSquareIndex === 1}
+							>
+								{#if shufflingSquareIndex === 1}
+									<span class="mystery shuffling-glyph">
+										<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
+									</span>
+								{:else if matchState.revealStep > 1}
+									<div in:fly={{ y: 10, duration: 250 }}>
+										<strong>{matchState.playerSlots[0].car.engine?.name}</strong>
+										<span>Engine · {matchState.playerSlots[0].car.engine?.sourceYear}</span>
+										<RatingBadge value={matchState.playerSlots[0].car.engine?.score ?? 0} />
+										{#if matchState.budgetCapEnabled}
+											<span class="cost-tag"
+												>{formatBudget(
+													costFromRating(matchState.playerSlots[0].car.engine?.score ?? 0)
+												)}</span
+											>
+										{/if}
+									</div>
+								{:else}
+									<span class="mystery">
+										<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
+									</span>
+								{/if}
+							</div>
+						{/snippet}
+						{#snippet chassisCard()}
+							<div
+								class="reveal-square"
+								class:revealed={matchState.revealComplete}
+								class:shuffling={shufflingSquareIndex === 2}
+							>
+								{#if shufflingSquareIndex === 2}
+									<span class="mystery shuffling-glyph">
+										<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
+									</span>
+								{:else if matchState.revealComplete}
+									<div in:fly={{ y: 10, duration: 250 }}>
+										<strong>{matchState.playerSlots[0].car.chassis?.name}</strong>
+										<span>Chassis · {matchState.playerSlots[0].car.chassis?.sourceYear}</span>
+										<RatingBadge value={matchState.playerSlots[0].car.chassis?.score ?? 0} />
+										{#if matchState.budgetCapEnabled}
+											<span class="cost-tag"
+												>{formatBudget(
+													costFromRating(matchState.playerSlots[0].car.chassis?.score ?? 0)
+												)}</span
+											>
+										{/if}
+										{#if matchState.playerSlots[0].extremeMismatch}
+											<ExtremeMismatchBadge />
+										{/if}
+									</div>
+								{:else}
+									<span class="mystery">
+										<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
+									</span>
+								{/if}
+							</div>
+						{/snippet}
+					</EngineChassisDiagram>
+				{:else}
+					<div class="reveal-board">
+						<div class="reveal-row">
+							{#each matchState.playerSlots as slot, i (slot.slotIndex)}
+								<div
+									class="reveal-square"
+									class:revealed={matchState.revealStep > i}
+									class:shuffling={shufflingSquareIndex === i}
+								>
+									{#if shufflingSquareIndex === i}
+										<span class="mystery shuffling-glyph">
+											<PixelArt
+												rows={CARD_BACK_ROWS}
+												palette={CARD_BACK_PALETTE}
+												cell={3}
+												label=""
+											/>
+										</span>
+									{:else if matchState.revealStep > i}
+										<div in:fly={{ y: 10, duration: 250 }}>
+											<strong>{formatDriverName(slot.driver)}</strong>
+											<span
+												><NationalityFlag nationality={slot.driver.nationality} /> · {slot.driver
+													.sourceYear}</span
+											>
+											<RatingBadge value={slot.driverRating} />
+											{#if matchState.budgetCapEnabled}
+												<span class="cost-tag"
+													>{formatBudget(costFromRating(slot.driverRating))}</span
+												>
+											{/if}
+										</div>
+									{:else}
+										<span class="mystery">
+											<PixelArt
+												rows={CARD_BACK_ROWS}
+												palette={CARD_BACK_PALETTE}
+												cell={3}
+												label=""
+											/>
+										</span>
+									{/if}
 								</div>
-							{:else}
-								<span class="mystery">
-									<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
-								</span>
-							{/if}
+							{/each}
+						</div>
+						<div class="reveal-row car-row">
+							<div
+								class="reveal-square"
+								class:revealed={matchState.revealComplete}
+								class:shuffling={shufflingSquareIndex === matchState.playerSlots.length}
+							>
+								{#if shufflingSquareIndex === matchState.playerSlots.length}
+									<span class="mystery shuffling-glyph">
+										<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
+									</span>
+								{:else if matchState.revealComplete}
+									<div in:fly={{ y: 10, duration: 250 }}>
+										<strong>{matchState.playerSlots[0].car.name}</strong>
+										<span>{matchState.playerSlots[0].car.sourceYear}</span>
+										<RatingBadge value={matchState.playerSlots[0].carRating} />
+									</div>
+								{:else}
+									<span class="mystery">
+										<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
+									</span>
+								{/if}
+							</div>
 						</div>
 					</div>
-				</div>
-			{/if}
-
-			<div class="actions">
-				{#if !matchState.revealComplete}
-					<button class="btn" onclick={drawNext} disabled={shufflingSquareIndex !== null}>
-						{nextRevealLabel()}
-					</button>
-					{#if matchState.currentRevealTarget !== null}
-						<button
-							class="btn btn-secondary"
-							onclick={rerollCurrentCard}
-							disabled={!matchState.canReroll ||
-								matchState.loading ||
-								shufflingSquareIndex !== null}
-						>
-							Reroll{matchState.nextRerollCost !== null ? ` (${matchState.nextRerollCost})` : ''}
-						</button>
-					{/if}
-				{:else}
-					<button class="btn" onclick={() => matchState.dismissRevealScreen()}
-						>View Full Grid</button
-					>
 				{/if}
-			</div>
-		{:else}
-			<div class="table-scroll">
-				<table>
-					<thead>
-						<tr>
-							<th
-								><span class="th-icon"
-									><PixelArt
-										rows={HELMET_ROWS}
-										palette={HELMET_PALETTE}
-										cell={2}
-										label=""
-									/>Driver</span
-								></th
-							>
-							<th
-								><span class="th-icon"
-									><PixelArt rows={CAR_ROWS} palette={CAR_PALETTE} cell={1.4} label="" />Car</span
-								></th
-							>
-							<th>Driver R.</th>
-							<th>Car R.</th>
-							<th>Final</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each matchState.grid as slot, i (i)}
-							<tr class:player={slot.isPlayerPick}>
-								<td>
-									{formatDriverName(slot.driver)} (<NationalityFlag
-										nationality={slot.driver.nationality}
-									/>
-									{slot.driver.sourceYear})
-									{#if slot.isHypothetical}<span class="tag">Hypothetical</span>{/if}
-								</td>
-								<td>
-									{formatCarName(slot.car)}
-									{#if slot.car.engine && slot.car.chassis}
-										<div class="car-breakdown">
-											Engine: {slot.car.engine.name} ({slot.car.engine.sourceYear}) · {slot.car
-												.engine.score}<br />
-											Chassis: {slot.car.chassis.name} ({slot.car.chassis.sourceYear}) · {slot.car
-												.chassis.score}
-										</div>
-										{#if slot.extremeMismatch}<ExtremeMismatchBadge />{/if}
-									{/if}
-								</td>
-								<td>{slot.driverRating}</td>
-								<td>{slot.carRating}</td>
-								<td>{slot.finalRating}</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
 
-			<button class="btn" onclick={() => matchState.lockIn()} disabled={matchState.loading}>
-				Lock In Grid
-			</button>
+				<div class="actions">
+					{#if !matchState.revealComplete}
+						<button class="btn" onclick={drawNext} disabled={shufflingSquareIndex !== null}>
+							{nextRevealLabel()}
+						</button>
+						{#if matchState.currentRevealTarget !== null}
+							<button
+								class="btn btn-secondary"
+								onclick={rerollCurrentCard}
+								disabled={!matchState.canReroll ||
+									matchState.loading ||
+									shufflingSquareIndex !== null}
+							>
+								Reroll{matchState.budgetCapEnabled && matchState.nextRerollCost !== null
+									? ` (${formatBudget(matchState.nextRerollCost)})`
+									: ''}
+							</button>
+						{/if}
+					{:else}
+						<button class="btn" onclick={() => matchState.dismissRevealScreen()}
+							>View Full Grid</button
+						>
+					{/if}
+				</div>
+			{:else}
+				<div class="table-scroll">
+					<table>
+						<thead>
+							<tr>
+								<th
+									><span class="th-icon"
+										><PixelArt
+											rows={HELMET_ROWS}
+											palette={HELMET_PALETTE}
+											cell={2}
+											label=""
+										/>Driver</span
+									></th
+								>
+								<th
+									><span class="th-icon"
+										><PixelArt rows={CAR_ROWS} palette={CAR_PALETTE} cell={1.4} label="" />Car</span
+									></th
+								>
+								<th>Driver R.</th>
+								<th>Car R.</th>
+								<th>Final</th>
+								{#if matchState.budgetCapEnabled}
+									<th>Cost</th>
+								{/if}
+							</tr>
+						</thead>
+						<tbody>
+							{#each matchState.grid as slot, i (i)}
+								<tr class:player={slot.isPlayerPick}>
+									<td>
+										{formatDriverName(slot.driver)} (<NationalityFlag
+											nationality={slot.driver.nationality}
+										/>
+										{slot.driver.sourceYear})
+										{#if slot.isHypothetical}<span class="tag">Hypothetical</span>{/if}
+									</td>
+									<td>
+										{formatCarName(slot.car)}
+										{#if slot.car.engine && slot.car.chassis}
+											<div class="car-breakdown">
+												Engine: {slot.car.engine.name} ({slot.car.engine.sourceYear}) · {slot.car
+													.engine.score}<br />
+												Chassis: {slot.car.chassis.name} ({slot.car.chassis.sourceYear}) · {slot.car
+													.chassis.score}
+											</div>
+											{#if slot.extremeMismatch}<ExtremeMismatchBadge />{/if}
+										{/if}
+									</td>
+									<td>{slot.driverRating}</td>
+									<td>{slot.carRating}</td>
+									<td>{slot.finalRating}</td>
+									{#if matchState.budgetCapEnabled}
+										<td>{slot.isPlayerPick ? formatBudget(slot.cost) : '—'}</td>
+									{/if}
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+
+				<button class="btn" onclick={lockInOrSubmit} disabled={matchState.loading}>
+					{matchState.challengeId ? 'Submit Draft' : 'Lock In Grid'}
+				</button>
+			{/if}
 		{/if}
 	{:else if matchState.seasonComplete}
 		<section class="race" in:fade={{ duration: 250 }}>
@@ -439,6 +547,9 @@
 												{labelForSlotIndex(entry.slotIndex)} (<NationalityFlag
 													nationality={nationalityForSlotIndex(entry.slotIndex)}
 												/>)
+												{#if ownerForSlotIndex(entry.slotIndex)}
+													<span class="owner-tag">{ownerForSlotIndex(entry.slotIndex)}</span>
+												{/if}
 											</span></td
 										>
 										<td>{entry.points}</td>
@@ -473,6 +584,11 @@
 													<PixelArt rows={CAR_ROWS} palette={CAR_PALETTE} cell={1.3} label="" />
 												{/if}
 												{carLabelForStanding(entry.slotIndices)}
+												{#if ownersForSlotIndices(entry.slotIndices).length > 0}
+													<span class="owner-tag"
+														>{ownersForSlotIndices(entry.slotIndices).join(', ')}</span
+													>
+												{/if}
 											</span></td
 										>
 										<td>{entry.points}</td>
@@ -505,7 +621,7 @@
 						? ` (+${matchState.newStickerCount} new)`
 						: ''}
 				</a>
-				{#if matchState.mode !== null}
+				{#if matchState.mode !== null && !matchState.challengeId}
 					<a
 						class="btn btn-secondary"
 						href="{resolve(
@@ -600,7 +716,9 @@
 										<td class="driver-cell"
 											>{labelForSlotIndex(entry.slotIndex)} (<NationalityFlag
 												nationality={nationalityForSlotIndex(entry.slotIndex)}
-											/>)</td
+											/>){#if ownerForSlotIndex(entry.slotIndex)}
+												<span class="owner-tag">{ownerForSlotIndex(entry.slotIndex)}</span>
+											{/if}</td
 										>
 										<td class:dnf={entry.dnf}>{entry.dnf ? 'DNF' : 'Finished'}</td>
 										<td class="points-cell">{matchState.currentRacePoints[entry.slotIndex] ?? 0}</td
@@ -619,6 +737,10 @@
 		{/key}
 	{/if}
 </main>
+
+{#if matchState.loading && matchState.challengeId && matchState.revealScreenDismissed}
+	<LoadingOverlay message="Submitting your draft…" />
+{/if}
 
 <style>
 	main {
@@ -897,6 +1019,63 @@
 
 	.post-season-ctas a {
 		text-decoration: none;
+	}
+
+	.waiting-lock h1 {
+		margin-bottom: 0.5rem;
+	}
+
+	.waiting-lock p {
+		color: var(--text-dim);
+		margin: 0 0 1.25rem;
+	}
+
+	.player-list {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+
+	.player-list li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		background: var(--bg-elevated-2);
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		padding: 0.6rem 0.9rem;
+	}
+
+	.player-list .pill {
+		color: var(--warning);
+	}
+
+	.player-list .pill.status-done {
+		color: var(--accent-hover);
+		border-color: var(--accent);
+	}
+
+	.owner-tag {
+		display: inline-block;
+		margin-left: 0.35rem;
+		font-size: 0.75rem;
+		color: var(--text-dim);
+	}
+
+	.cost-tag {
+		display: block;
+		margin-top: 0.15rem;
+		font-size: 0.8rem;
+		font-weight: 700;
+		color: var(--warning);
+	}
+
+	tr.player .owner-tag {
+		color: var(--accent-hover);
 	}
 
 	td.dnf {

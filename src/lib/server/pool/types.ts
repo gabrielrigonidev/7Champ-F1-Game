@@ -47,6 +47,14 @@ export interface GridSlot {
 	cost: number;
 	/** Mode 2 only: true when the engine/chassis years are a big gap apart. */
 	extremeMismatch: boolean;
+	/**
+	 * Grid Rivals shared grids only: which joined player this slot belongs
+	 * to, undefined for AI-filled slots. Solo matches never set this —
+	 * `isPlayerPick` there already means "the local player's own slot."
+	 * For a shared grid, `isPlayerPick` is derived client-side per viewer
+	 * as `ownerName === <this viewer's own name>`.
+	 */
+	ownerName?: string;
 }
 
 export function isValidMode(value: unknown): value is 1 | 2 {

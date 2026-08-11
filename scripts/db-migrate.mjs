@@ -11,7 +11,7 @@ const envFile = path.join(repoRoot, '.env.migrate');
 function loadEnvFile(filePath) {
 	if (!existsSync(filePath)) {
 		console.error(
-			`Missing ${filePath} — copy .env.migrate.example to .env.migrate and fill in real values.`
+			`Missing ${filePath} — create it with PROD_DB_URL and TEST_DB_URL (direct connection strings, port 5432).`
 		);
 		process.exit(1);
 	}

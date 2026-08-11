@@ -1,10 +1,12 @@
 import type { GridSlot } from '$lib/server/pool/types';
 import {
-	BUDGET_CAP_STARTING_BUDGET,
+	BUDGET_CAP_TOTAL_BUDGET,
 	MAX_REROLLS,
 	STARTING_BUDGET,
+	budgetCapRerollCost,
 	rerollCost
 } from '$lib/ratingEngine/rerollCostCurve';
+import { costFromRating } from '$lib/ratingEngine/costFromRating';
 import type { TrackProfile } from '$lib/data/tracks';
 import { formatDriverName } from '$lib/format';
 import {
@@ -14,7 +16,7 @@ import {
 	pickMiniSeasonTracks,
 	pointsForClassification
 } from '$lib/sim/miniSeason';
-import { randomSeed } from '$lib/sim/rng';
+import { randomSeed, seedFromChallenge } from '$lib/sim/rng';
 import { simulateRace } from '$lib/sim/simulateRace';
 import type { GridPenalty, RaceResult, SimSlotInput } from '$lib/sim/types';
 import {
@@ -43,11 +45,15 @@ interface RerollRequestBody {
 	slotIndex: number;
 	rerollNumber: number;
 	budgetRemaining: number;
+	budgetCap: boolean;
 	sharedCar?: SharedCarRef;
 	component?: Mode2RerollComponent;
 	fixedDriver?: { driverId: string; sourceYear: number };
 	fixedEngine?: SharedCarRef;
 	fixedChassis?: SharedCarRef;
+	/** Budget Cap only, component === 'engine' | 'chassis': ceiling for the
+	 * redrawn component, so the server never draws something unaffordable. */
+	maxCost?: number;
 }
 
 /** Which reveal card is currently on screen (and therefore reroll-eligible). */
@@ -87,14 +93,25 @@ class MatchState {
 	challengeId = $state<string | null>(null);
 	challengeSeed = $state<number | null>(null);
 	challengePlayerName = $state<string | null>(null);
+	/** True after this player's own draft is submitted, while waiting for
+	 * the rest of the joined players to finish theirs and the shared grid
+	 * to lock. */
+	awaitingLock = $state(false);
+	challengePlayers = $state<{ playerName: string; status: 'drafting' | 'done' }[]>([]);
 
 	playerSlots = $derived(this.grid?.filter((s) => s.isPlayerPick) ?? []);
+	// Budget Cap: a real cost cap covering picks *and* rerolls from one pot,
+	// not just a smaller number of the normal-mode reroll-only budget.
 	startingBudgetForMatch = $derived(
-		this.budgetCapEnabled ? BUDGET_CAP_STARTING_BUDGET : STARTING_BUDGET
+		this.budgetCapEnabled ? BUDGET_CAP_TOTAL_BUDGET : STARTING_BUDGET
 	);
 	rerollsRemaining = $derived(MAX_REROLLS - this.rerollsUsed);
 	nextRerollCost = $derived(
-		this.rerollsUsed < MAX_REROLLS ? rerollCost(this.rerollsUsed + 1) : null
+		this.rerollsUsed < MAX_REROLLS
+			? this.budgetCapEnabled
+				? budgetCapRerollCost(this.rerollsUsed + 1)
+				: rerollCost(this.rerollsUsed + 1)
+			: null
 	);
 	canReroll = $derived(
 		this.rerollsRemaining > 0 &&
@@ -188,7 +205,7 @@ class MatchState {
 			const res = await fetch('/api/draft/pool', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ mode })
+				body: JSON.stringify({ mode, budgetCap: budgetCapEnabled })
 			});
 			if (!res.ok) throw new Error(`draft pool request failed: ${res.status}`);
 			const data = (await res.json()) as { mode: 1 | 2; grid: GridSlot[] };
@@ -196,7 +213,7 @@ class MatchState {
 			this.mode = data.mode;
 			this.grid = data.grid;
 			this.budgetCapEnabled = budgetCapEnabled;
-			this.budgetRemaining = budgetCapEnabled ? BUDGET_CAP_STARTING_BUDGET : STARTING_BUDGET;
+			this.budgetRemaining = this.computeInitialBudget(data.grid, data.mode, budgetCapEnabled);
 			this.rerollsUsed = 0;
 			this.lockedIn = false;
 			this.revealStep = 0;
@@ -208,8 +225,21 @@ class MatchState {
 		}
 	}
 
-	/** Like startDraft(), but ties this match to a Grid Rivals challenge —
-	 * shares that challenge's track schedule and submits a result on completion. */
+	/** Budget Cap: player-slot `.cost` already covers driver (+ engine/chassis
+	 * in Mode 2), but Mode 1's shared car is priced once and split between
+	 * both slots — not counted in either slot's own `.cost` — so it's
+	 * subtracted separately here. */
+	private computeInitialBudget(grid: GridSlot[], mode: 1 | 2, budgetCapEnabled: boolean): number {
+		if (!budgetCapEnabled) return STARTING_BUDGET;
+		const playerSlots = grid.filter((s) => s.isPlayerPick);
+		const picksCost = playerSlots.reduce((sum, s) => sum + s.cost, 0);
+		const sharedCarCost = mode === 1 ? costFromRating(playerSlots[0].carRating) : 0;
+		return BUDGET_CAP_TOTAL_BUDGET - picksCost - sharedCarCost;
+	}
+
+	/** Like startDraft(), but first claims a slot on a Grid Rivals challenge —
+	 * only draws a grid once the server confirms the join (window still
+	 * open, challenge not full, name not taken). */
 	async joinChallenge(
 		challengeId: string,
 		seed: number,
@@ -217,11 +247,96 @@ class MatchState {
 		mode: 1 | 2,
 		budgetCapEnabled: boolean
 	) {
+		this.loading = true;
+		this.errorMessage = null;
+		let joinedName: string;
+		try {
+			const res = await fetch(`/api/rivals/${challengeId}/join`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ playerName })
+			});
+			if (!res.ok) {
+				const body = (await res.json().catch(() => null)) as { message?: string } | null;
+				throw new Error(body?.message ?? `Failed to join challenge: ${res.status}`);
+			}
+			const row = (await res.json()) as { player_name: string };
+			joinedName = row.player_name;
+		} catch (err) {
+			this.errorMessage = err instanceof Error ? err.message : 'Failed to join challenge';
+			this.loading = false;
+			return;
+		}
+
 		await this.startDraft(mode, budgetCapEnabled);
 		if (!this.grid) return;
 		this.challengeId = challengeId;
 		this.challengeSeed = seed;
-		this.challengePlayerName = playerName;
+		this.challengePlayerName = joinedName;
+	}
+
+	/** Submits this player's finished draft as their contribution to the
+	 * shared grid. Either the grid locks immediately (this was the last
+	 * player needed) or awaitingLock goes true while the others finish. */
+	async submitChallengeDraft() {
+		if (!this.challengeId || !this.challengePlayerName) return;
+		this.loading = true;
+		this.errorMessage = null;
+		try {
+			const res = await fetch(`/api/rivals/${this.challengeId}/submit`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ playerName: this.challengePlayerName, picks: this.playerSlots })
+			});
+			if (!res.ok) {
+				const body = (await res.json().catch(() => null)) as { message?: string } | null;
+				throw new Error(body?.message ?? `Failed to submit draft: ${res.status}`);
+			}
+			const data = (await res.json()) as {
+				locked: boolean;
+				finalGrid?: GridSlot[];
+				challengeSeed: number;
+			};
+			if (data.locked && data.finalGrid) {
+				this.hydrateSharedGrid(data.finalGrid, data.challengeSeed);
+			} else {
+				this.awaitingLock = true;
+			}
+		} catch (err) {
+			this.errorMessage = err instanceof Error ? err.message : 'Failed to submit draft';
+		} finally {
+			this.loading = false;
+		}
+	}
+
+	/** Polled from the waiting-room UI while awaitingLock is true. */
+	async checkLockStatus() {
+		if (!this.challengeId) return;
+		const res = await fetch(`/api/rivals/${this.challengeId}`);
+		if (!res.ok) return;
+		const data = (await res.json()) as {
+			challenge: { seed: number };
+			players: { playerName: string; status: 'drafting' | 'done' }[];
+			locked: boolean;
+			finalGrid?: GridSlot[];
+		};
+		this.challengePlayers = data.players;
+		if (data.locked && data.finalGrid) {
+			this.hydrateSharedGrid(data.finalGrid, data.challenge.seed);
+		}
+	}
+
+	/** Replaces the locally-drafted grid with the shared one the server
+	 * locked (this player's own picks + everyone else's + AI fillers), then
+	 * proceeds through the normal lock-in flow (tracks/standings reset). */
+	private hydrateSharedGrid(finalGrid: GridSlot[], challengeSeed: number) {
+		this.grid = finalGrid.map((slot) => ({
+			...slot,
+			isPlayerPick: slot.ownerName === this.challengePlayerName
+		}));
+		this.challengeSeed = challengeSeed;
+		this.awaitingLock = false;
+		this.lockIn();
 	}
 
 	async reroll() {
@@ -231,12 +346,14 @@ class MatchState {
 
 		const rerollNumber = this.rerollsUsed + 1;
 		const slotIndex = target.kind === 'driver' ? target.slotIndex : 0;
+		const oldSlotCost = this.grid[slotIndex].cost;
 
 		const body: RerollRequestBody = {
 			mode: this.mode,
 			slotIndex,
 			rerollNumber,
-			budgetRemaining: this.budgetRemaining
+			budgetRemaining: this.budgetRemaining,
+			budgetCap: this.budgetCapEnabled
 		};
 
 		if (this.mode === 1) {
@@ -264,9 +381,20 @@ class MatchState {
 			} else if (target.kind === 'engine') {
 				body.fixedDriver = driverRef;
 				body.fixedChassis = chassisRef;
+				// Ceiling for the redrawn engine: what's left after this
+				// reroll's fee, plus the old engine's own cost back (it's
+				// being replaced, not added on top of).
+				if (this.budgetCapEnabled && slot.car.engine) {
+					const fee = budgetCapRerollCost(rerollNumber);
+					body.maxCost = this.budgetRemaining - fee + costFromRating(slot.car.engine.score);
+				}
 			} else {
 				body.fixedDriver = driverRef;
 				body.fixedEngine = engineRef;
+				if (this.budgetCapEnabled && slot.car.chassis) {
+					const fee = budgetCapRerollCost(rerollNumber);
+					body.maxCost = this.budgetRemaining - fee + costFromRating(slot.car.chassis.score);
+				}
 			}
 		}
 
@@ -291,7 +419,12 @@ class MatchState {
 			const nextGrid = this.grid.slice();
 			nextGrid[slotIndex] = data.slot;
 			this.grid = nextGrid;
-			this.budgetRemaining = data.remainingBudget;
+			// Budget Cap: the naive server-side subtraction (fee only) doesn't
+			// know what the replaced pick used to cost — the client already
+			// holds that, so it does the full pot bookkeeping itself.
+			this.budgetRemaining = this.budgetCapEnabled
+				? this.budgetRemaining - data.cost + oldSlotCost - data.slot.cost
+				: data.remainingBudget;
 			this.rerollsUsed += 1;
 		} catch (err) {
 			this.errorMessage = err instanceof Error ? err.message : 'Reroll failed';
@@ -337,7 +470,14 @@ class MatchState {
 			driverLabel: formatDriverName(s.driver)
 		}));
 		const track = this.tracks[this.raceIndex];
-		const result = simulateRace(slots, track, randomSeed(), this.pendingGridPenalties);
+		// Grid Rivals: same challenge+race -> same seed for every player, so
+		// everyone who drafted into the shared grid independently recomputes
+		// the exact same race. Solo matches keep a fresh random seed.
+		const seed =
+			this.challengeId && this.challengeSeed !== null
+				? seedFromChallenge(this.challengeSeed, this.raceIndex)
+				: randomSeed();
+		const result = simulateRace(slots, track, seed, this.pendingGridPenalties);
 
 		this.currentRaceResult = result;
 		this.revealedEventCount = 0;
@@ -370,9 +510,6 @@ class MatchState {
 			this.seasonComplete = true;
 			this.recordMatchHistoryEntry();
 			this.recordStickers();
-			if (this.challengeId) {
-				this.submitChallengeResult();
-			}
 			return;
 		}
 		this.raceIndex += 1;
@@ -416,33 +553,6 @@ class MatchState {
 		const before = Object.keys(stickerAlbumState.stickers).length;
 		stickerAlbumState.recordMatch(picks);
 		this.newStickerCount = Object.keys(stickerAlbumState.stickers).length - before;
-	}
-
-	// Best-effort: a failure here (e.g. flaky network, or a friend beating
-	// them to the 3rd/last slot) shows as an error message but never blocks
-	// or undoes the local season-complete screen — the player's own result
-	// is already fully recorded locally regardless.
-	private async submitChallengeResult() {
-		if (!this.challengeId || !this.challengePlayerName || !this.shareGrid) return;
-		try {
-			const res = await fetch(`/api/rivals/${this.challengeId}/submit`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					playerName: this.challengePlayerName,
-					bestDriverPosition: this.bestDriverPosition,
-					bestConstructorPosition: this.bestConstructorPosition,
-					shareGrid: this.shareGrid
-				})
-			});
-			if (!res.ok) {
-				const body = (await res.json().catch(() => null)) as { message?: string } | null;
-				this.errorMessage = body?.message ?? `Failed to submit Grid Rivals result: ${res.status}`;
-			}
-		} catch (err) {
-			this.errorMessage =
-				err instanceof Error ? err.message : 'Failed to submit Grid Rivals result';
-		}
 	}
 }
 

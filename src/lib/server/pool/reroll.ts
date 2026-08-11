@@ -33,6 +33,10 @@ export interface RerollParams {
 	fixedEngine?: CarComponentRef;
 	/** Mode 2, component !== 'chassis': the chassis to keep fixed. */
 	fixedChassis?: CarComponentRef;
+	/** Budget Cap only, component === 'engine' | 'chassis': ceiling for the
+	 * redrawn component, computed client-side from the player's own
+	 * remaining budget (see rerollMode2Engine/rerollMode2Chassis). */
+	maxCost?: number;
 }
 
 export async function rerollSlot(
@@ -75,7 +79,8 @@ export async function rerollSlot(
 				memo,
 				params.fixedDriver,
 				params.fixedChassis,
-				ctx
+				ctx,
+				params.maxCost
 			);
 		}
 		case 'chassis': {
@@ -88,7 +93,8 @@ export async function rerollSlot(
 				memo,
 				params.fixedDriver,
 				params.fixedEngine,
-				ctx
+				ctx,
+				params.maxCost
 			);
 		}
 		default:

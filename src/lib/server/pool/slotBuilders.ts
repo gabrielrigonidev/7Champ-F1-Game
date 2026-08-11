@@ -6,10 +6,39 @@ import { carRating } from '$lib/ratingEngine/carRating';
 import { costFromRating } from '$lib/ratingEngine/costFromRating';
 import { driverRating } from '$lib/ratingEngine/driverRating';
 import { finalRating } from '$lib/ratingEngine/finalRating';
+import { BUDGET_CAP_TOTAL_BUDGET } from '$lib/ratingEngine/rerollCostCurve';
 import { isExtremeMismatch } from '$lib/album/rarity';
 import { fetchNonEmptyBundle, type SeasonBundleMemo } from './seasonPicker';
 import { findConstructor, findDriver, sampleConstructor, sampleDriver } from './sampleRealPairing';
 import type { GridSlot, GridSlotCar, GridSlotCarComponent, GridSlotDriver } from './types';
+
+// Budget Cap: resamples from an already-fetched bundle (cheap, no extra
+// KV/API calls — a season has 10-13 constructors) instead of a single draw,
+// tracking the cheapest candidate seen so the draft never dead-ends even if
+// nothing in this particular bundle fits the remaining budget.
+const MAX_AFFORDABLE_ATTEMPTS = 20;
+
+interface AffordableConstructorPick {
+	constructor: ConstructorSeasonStats;
+	rating: number;
+	cost: number;
+}
+
+export function sampleAffordableConstructor(
+	bundle: SeasonBundle,
+	maxCost: number
+): AffordableConstructorPick {
+	let cheapest: AffordableConstructorPick | null = null;
+	for (let attempt = 0; attempt < MAX_AFFORDABLE_ATTEMPTS; attempt++) {
+		const constructor = sampleConstructor(bundle);
+		const rating = carRating({ constructor, seasonConstructors: bundle.constructors });
+		const cost = costFromRating(rating);
+		if (cost <= maxCost) return { constructor, rating, cost };
+		if (!cheapest || cost < cheapest.cost) cheapest = { constructor, rating, cost };
+	}
+	// Every bundle has at least one constructor, so cheapest is always set here.
+	return cheapest as AffordableConstructorPick;
+}
 
 export interface DriverRef {
 	driverId: string;
@@ -60,6 +89,69 @@ export function buildFillerSlot(slotIndex: number, bundle: SeasonBundle): GridSl
 	};
 }
 
+export interface Mode1DriverDraw {
+	driver: DriverSeasonStats;
+	driverBundle: SeasonBundle;
+	dRating: number;
+	ownCarRating: number;
+	/** Budget Cap: the driver's own hiring cost — the shared car is priced
+	 * and charged separately (once, split between both player slots). */
+	cost: number;
+}
+
+/** Mode 1, first half: draws just the driver + their own rating/cost, with
+ * no car involved yet. Split out from assembly so Budget Cap can draw both
+ * drivers before deciding the (budget-constrained) shared car. */
+export async function drawMode1Driver(
+	kv: KVNamespace,
+	memo: SeasonBundleMemo,
+	ctx?: WaitUntil
+): Promise<Mode1DriverDraw> {
+	const driverBundle = await fetchNonEmptyBundle(kv, memo, ctx);
+	const driver = sampleDriver(driverBundle);
+	const driverOwnConstructor = findConstructor(driverBundle, driver.constructorId);
+	const dRating = driverRating({ driver, seasonDrivers: driverBundle.drivers });
+	const ownCarRating = carRating({
+		constructor: driverOwnConstructor,
+		seasonConstructors: driverBundle.constructors
+	});
+	return { driver, driverBundle, dRating, ownCarRating, cost: costFromRating(dRating) };
+}
+
+/** Mode 1, second half: pairs an already-drawn driver with the shared car —
+ * Adaptation Factor bridges the gap between their real car's rating and
+ * the shared one. */
+export function assembleMode1Slot(
+	slotIndex: number,
+	drawn: Mode1DriverDraw,
+	sharedCar: ConstructorSeasonStats,
+	sharedCarBundle: SeasonBundle
+): GridSlot {
+	const sharedCarRating = carRating({
+		constructor: sharedCar,
+		seasonConstructors: sharedCarBundle.constructors
+	});
+	const adaptation = adaptationFactor({
+		driverRating: drawn.dRating,
+		driverOwnCarRating: drawn.ownCarRating
+	});
+
+	return {
+		slotIndex,
+		isPlayerPick: true,
+		isHypothetical: false,
+		isSharedCar: true,
+		driver: toSlotDriver(drawn.driver, drawn.driverBundle.year),
+		car: toSlotCar(sharedCar, sharedCarBundle.year),
+		driverRating: drawn.dRating,
+		carRating: sharedCarRating,
+		adaptationFactor: adaptation,
+		finalRating: finalRating(drawn.dRating, sharedCarRating, adaptation),
+		cost: drawn.cost,
+		extremeMismatch: false
+	};
+}
+
 /**
  * Mode 1: driver keeps their own real season stats for Driver Rating, but is
  * paired with the one shared car drawn for both player slots — Adaptation
@@ -73,35 +165,8 @@ export async function buildMode1PlayerSlot(
 	sharedCar: ConstructorSeasonStats,
 	ctx?: WaitUntil
 ): Promise<GridSlot> {
-	const driverBundle = await fetchNonEmptyBundle(kv, memo, ctx);
-	const driver = sampleDriver(driverBundle);
-	const driverOwnConstructor = findConstructor(driverBundle, driver.constructorId);
-
-	const dRating = driverRating({ driver, seasonDrivers: driverBundle.drivers });
-	const ownCarRating = carRating({
-		constructor: driverOwnConstructor,
-		seasonConstructors: driverBundle.constructors
-	});
-	const sharedCarRating = carRating({
-		constructor: sharedCar,
-		seasonConstructors: sharedCarBundle.constructors
-	});
-	const adaptation = adaptationFactor({ driverRating: dRating, driverOwnCarRating: ownCarRating });
-
-	return {
-		slotIndex,
-		isPlayerPick: true,
-		isHypothetical: false,
-		isSharedCar: true,
-		driver: toSlotDriver(driver, driverBundle.year),
-		car: toSlotCar(sharedCar, sharedCarBundle.year),
-		driverRating: dRating,
-		carRating: sharedCarRating,
-		adaptationFactor: adaptation,
-		finalRating: finalRating(dRating, sharedCarRating, adaptation),
-		cost: costFromRating(dRating),
-		extremeMismatch: false
-	};
+	const drawn = await drawMode1Driver(kv, memo, ctx);
+	return assembleMode1Slot(slotIndex, drawn, sharedCar, sharedCarBundle);
 }
 
 // ---------------------------------------------------------------------------
@@ -111,12 +176,25 @@ export async function buildMode1PlayerSlot(
 // the mode) — `extremeMismatch` just drives a cosmetic badge.
 // ---------------------------------------------------------------------------
 
+/** Budget Cap: when maxCost is given, the draw is constrained to fit it
+ * (see sampleAffordableConstructor above); undefined draws exactly as
+ * before (normal mode, and Budget Cap's own driver draws, stay unconstrained). */
 async function drawCarComponent(
 	kv: KVNamespace,
 	memo: SeasonBundleMemo,
-	ctx?: WaitUntil
+	ctx?: WaitUntil,
+	maxCost?: number
 ): Promise<GridSlotCarComponent> {
 	const bundle = await fetchNonEmptyBundle(kv, memo, ctx);
+	if (maxCost !== undefined) {
+		const { constructor, rating } = sampleAffordableConstructor(bundle, maxCost);
+		return {
+			constructorId: constructor.constructorId,
+			name: constructor.name,
+			sourceYear: bundle.year,
+			score: rating
+		};
+	}
 	const constructor = sampleConstructor(bundle);
 	const score = carRating({ constructor, seasonConstructors: bundle.constructors });
 	return {
@@ -205,17 +283,22 @@ function assembleMode2Slot(
 		carRating: finalCarRating,
 		adaptationFactor: adaptation,
 		finalRating: finalRating(dRating, finalCarRating, adaptation),
-		cost: costFromRating(dRating) + costFromRating(finalCarRating),
+		// Priced separately (not from the averaged finalCarRating) per Budget
+		// Cap's design — engine and chassis are two independent hires.
+		cost: costFromRating(dRating) + costFromRating(engine.score) + costFromRating(chassis.score),
 		extremeMismatch: isExtremeMismatch(engine.sourceYear, chassis.sourceYear)
 	};
 }
 
-/** Mode 2 initial draw: driver + independently-drawn engine + chassis. */
+/** Mode 2 initial draw: driver + independently-drawn engine + chassis.
+ * Under Budget Cap, the driver draws freely (confirmed first), then engine
+ * and chassis are each constrained to whatever's left of the $140M total. */
 export async function buildMode2PlayerSlot(
 	slotIndex: number,
 	kv: KVNamespace,
 	memo: SeasonBundleMemo,
-	ctx?: WaitUntil
+	ctx?: WaitUntil,
+	budgetCapEnabled = false
 ): Promise<GridSlot> {
 	const driverBundle = await fetchNonEmptyBundle(kv, memo, ctx);
 	const driverStats = sampleDriver(driverBundle);
@@ -227,8 +310,13 @@ export async function buildMode2PlayerSlot(
 	});
 	const adaptation = adaptationFactor({ driverRating: dRating, driverOwnCarRating: ownCarRating });
 
-	const engine = await drawCarComponent(kv, memo, ctx);
-	const chassis = await drawCarComponent(kv, memo, ctx);
+	const driverCost = costFromRating(dRating);
+	const engineMaxCost = budgetCapEnabled ? BUDGET_CAP_TOTAL_BUDGET - driverCost : undefined;
+	const engine = await drawCarComponent(kv, memo, ctx, engineMaxCost);
+	const chassisMaxCost = budgetCapEnabled
+		? BUDGET_CAP_TOTAL_BUDGET - driverCost - costFromRating(engine.score)
+		: undefined;
+	const chassis = await drawCarComponent(kv, memo, ctx, chassisMaxCost);
 
 	return assembleMode2Slot(
 		slotIndex,
@@ -272,18 +360,21 @@ export async function rerollMode2Driver(
 	);
 }
 
-/** Mode 2 reroll: redraws only the engine, keeping the existing driver/chassis. */
+/** Mode 2 reroll: redraws only the engine, keeping the existing driver/chassis.
+ * `maxCost` (Budget Cap only): computed client-side from the player's own
+ * remaining budget, since the server has no session state to derive it from. */
 export async function rerollMode2Engine(
 	slotIndex: number,
 	kv: KVNamespace,
 	memo: SeasonBundleMemo,
 	fixedDriver: DriverRef,
 	fixedChassis: CarComponentRef,
-	ctx?: WaitUntil
+	ctx?: WaitUntil,
+	maxCost?: number
 ): Promise<GridSlot> {
 	const driverContext = await resolveDriverContext(kv, fixedDriver, ctx);
 	const chassis = await resolveCarComponent(kv, fixedChassis, ctx);
-	const engine = await drawCarComponent(kv, memo, ctx);
+	const engine = await drawCarComponent(kv, memo, ctx, maxCost);
 
 	return assembleMode2Slot(
 		slotIndex,
@@ -295,18 +386,20 @@ export async function rerollMode2Engine(
 	);
 }
 
-/** Mode 2 reroll: redraws only the chassis, keeping the existing driver/engine. */
+/** Mode 2 reroll: redraws only the chassis, keeping the existing driver/engine.
+ * `maxCost` (Budget Cap only): computed client-side, same reasoning as above. */
 export async function rerollMode2Chassis(
 	slotIndex: number,
 	kv: KVNamespace,
 	memo: SeasonBundleMemo,
 	fixedDriver: DriverRef,
 	fixedEngine: CarComponentRef,
-	ctx?: WaitUntil
+	ctx?: WaitUntil,
+	maxCost?: number
 ): Promise<GridSlot> {
 	const driverContext = await resolveDriverContext(kv, fixedDriver, ctx);
 	const engine = await resolveCarComponent(kv, fixedEngine, ctx);
-	const chassis = await drawCarComponent(kv, memo, ctx);
+	const chassis = await drawCarComponent(kv, memo, ctx, maxCost);
 
 	return assembleMode2Slot(
 		slotIndex,

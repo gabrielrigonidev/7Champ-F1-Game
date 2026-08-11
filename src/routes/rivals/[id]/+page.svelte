@@ -1,9 +1,14 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { browser } from '$app/environment';
 	import { matchState } from '$lib/state/matchState.svelte';
-	import { MODE_NAMES } from '$lib/format';
+	import { MODE_NAMES, formatDriverName } from '$lib/format';
+	import { runFullMiniSeason } from '$lib/sim/runFullMiniSeason';
+	import { constructorStandings, type CarAssignment } from '$lib/sim/scoreboard';
+	import LoadingOverlay from '$lib/components/LoadingOverlay.svelte';
+	import NationalityFlag from '$lib/components/NationalityFlag.svelte';
 	import type { ChallengeInfo } from './+page.ts';
 	import type { PageData } from './$types';
 
@@ -13,28 +18,35 @@
 	let playerName = $state('');
 	let joining = $state(false);
 	let joinError = $state<string | null>(null);
-	let refreshing = $state(false);
-	let justPlayed = $state(false);
+	let now = $state(Date.now());
 
-	const playedKey = `rivals:${data.challengeId}:played`;
-	// Only touch localStorage in the browser — this page also runs during SSR,
-	// where it doesn't exist. justPlayed covers this tab's own submit before
-	// any reload would pick up the localStorage flag on its own.
-	const alreadyPlayed = $derived(
-		justPlayed || (browser && localStorage.getItem(playedKey) === '1')
-	);
+	const joinedKey = `rivals:${data.challengeId}:playerName`;
+	let joinedName = $state<string | null>(browser ? localStorage.getItem(joinedKey) : null);
 
-	const full = $derived(info.results.length >= 3);
+	const deadlineMs = $derived(new Date(info.challenge.join_deadline).getTime());
+	const deadlinePassed = $derived(now >= deadlineMs);
+	const full = $derived(info.players.length >= 3);
+	const canJoin = $derived(!joinedName && !info.locked && !deadlinePassed && !full);
+	const secondsLeft = $derived(Math.max(0, Math.round((deadlineMs - now) / 1000)));
 
 	async function refresh() {
-		refreshing = true;
-		try {
-			const res = await fetch(`/api/rivals/${data.challengeId}`);
-			if (res.ok) info = (await res.json()) as ChallengeInfo;
-		} finally {
-			refreshing = false;
-		}
+		const res = await fetch(`/api/rivals/${data.challengeId}`);
+		if (res.ok) info = (await res.json()) as ChallengeInfo;
 	}
+
+	// Live-ish lobby: a 1s ticker for the join-window countdown, and a
+	// slower network poll for actual player/lock state — stops polling once
+	// this challenge has locked, since nothing about it changes after that.
+	onMount(() => {
+		const tick = setInterval(() => (now = Date.now()), 1000);
+		const poll = setInterval(() => {
+			if (!info.locked) refresh();
+		}, 4000);
+		return () => {
+			clearInterval(tick);
+			clearInterval(poll);
+		};
+	});
 
 	async function play() {
 		const name = playerName.trim();
@@ -53,12 +65,40 @@
 				joinError = matchState.errorMessage ?? 'Failed to start your grid';
 				return;
 			}
-			localStorage.setItem(playedKey, '1');
-			justPlayed = true;
+			joinedName = matchState.challengePlayerName ?? name;
+			localStorage.setItem(joinedKey, joinedName);
 			goto(resolve('/play'));
 		} finally {
 			joining = false;
 		}
+	}
+
+	const seasonResult = $derived.by(() => {
+		if (!info.locked || !info.finalGrid) return null;
+		return runFullMiniSeason(info.finalGrid, info.challenge.seed);
+	});
+
+	const driverStandings = $derived.by(() => {
+		if (!seasonResult) return [];
+		return Object.entries(seasonResult.standings)
+			.map(([slotIndex, points]) => ({ slotIndex: Number(slotIndex), points }))
+			.sort((a, b) => b.points - a.points);
+	});
+
+	const carAssignments: CarAssignment[] = $derived(
+		info.finalGrid?.map((s) => ({
+			slotIndex: s.slotIndex,
+			constructorId: s.car.constructorId,
+			sourceYear: s.car.sourceYear
+		})) ?? []
+	);
+
+	const constructorStandingsSorted = $derived(
+		seasonResult ? constructorStandings(carAssignments, seasonResult.standings) : []
+	);
+
+	function slotFor(slotIndex: number) {
+		return info.finalGrid?.find((s) => s.slotIndex === slotIndex) ?? null;
 	}
 </script>
 
@@ -70,22 +110,24 @@
 		{#if info.challenge.budget_cap}
 			<span class="pill budget-cap-pill">Budget Cap</span>
 		{/if}
-		<span>{info.results.length} / 3 joined</span>
+		<span>{info.players.length} / 3 joined</span>
+		{#if !info.locked && !deadlinePassed}
+			<span
+				>Join window closes in {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(
+					2,
+					'0'
+				)}</span
+			>
+		{/if}
 	</div>
 
-	{#if alreadyPlayed}
-		<p class="empty">
-			You've already played this challenge. Results below update as friends finish —
-			<button class="link-btn" onclick={refresh} disabled={refreshing}>
-				{refreshing ? 'Refreshing…' : 'refresh'}
-			</button>.
-		</p>
-	{:else if full}
-		<p class="empty">This challenge already has 3 players.</p>
-	{:else}
+	{#if canJoin}
 		<section class="join card">
 			<h2>Join this challenge</h2>
-			<p>Enter your name, then draft and race your own mini-season on the same 5 tracks.</p>
+			<p>
+				Enter your name, then draft your own picks into the shared grid — everyone races the same
+				one mini-season together.
+			</p>
 			<div class="join-row">
 				<input
 					type="text"
@@ -100,43 +142,108 @@
 			</div>
 			{#if joinError}<p class="error">{joinError}</p>{/if}
 		</section>
+	{:else if !joinedName && !info.locked}
+		<p class="empty">
+			{#if full}
+				This challenge already has 3 players.
+			{:else}
+				The join window for this challenge has closed.
+			{/if}
+		</p>
+	{:else if joinedName && !info.locked}
+		<p class="empty">
+			You're in as <strong>{joinedName}</strong> — draft your grid in the tab where you started, then
+			come back here once everyone's done.
+		</p>
 	{/if}
 
 	<section>
-		<h2>Results</h2>
-		{#if info.results.length === 0}
-			<p class="empty">No one has finished yet — be the first!</p>
+		<h2>Lobby</h2>
+		{#if info.players.length === 0}
+			<p class="empty">No one has joined yet — be the first!</p>
 		{:else}
-			<div class="table-scroll">
-				<table>
-					<thead>
-						<tr>
-							<th>Player</th>
-							<th>Drivers</th>
-							<th>Constructors</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each info.results as result (result.player_name)}
-							<tr>
-								<td>{result.player_name}</td>
-								<td>{result.best_driver_position ? `P${result.best_driver_position}` : '—'}</td>
-								<td>
-									{result.best_constructor_position ? `P${result.best_constructor_position}` : '—'}
-								</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
-			{#if !alreadyPlayed}
-				<button class="btn btn-secondary" onclick={refresh} disabled={refreshing}>
-					{refreshing ? 'Refreshing…' : 'Refresh results'}
-				</button>
-			{/if}
+			<ul class="player-list">
+				{#each info.players as p (p.playerName)}
+					<li>
+						<span class="player-name">{p.playerName}</span>
+						<span class="pill status-pill" class:status-done={p.status === 'done'}>
+							{p.status === 'done' ? 'Drafted' : 'Drafting…'}
+						</span>
+					</li>
+				{/each}
+			</ul>
 		{/if}
 	</section>
+
+	{#if info.locked && info.finalGrid}
+		<section>
+			<h2>Results</h2>
+			<div class="scoreboards">
+				<div>
+					<h3>Drivers</h3>
+					<div class="table-scroll">
+						<table>
+							<thead>
+								<tr>
+									<th>#</th>
+									<th>Driver</th>
+									<th>Points</th>
+								</tr>
+							</thead>
+							<tbody>
+								{#each driverStandings as entry, i (entry.slotIndex)}
+									{@const slot = slotFor(entry.slotIndex)}
+									<tr class:player={slot?.ownerName === joinedName}>
+										<td>{i + 1}</td>
+										<td>
+											{slot ? formatDriverName(slot.driver) : `#${entry.slotIndex + 1}`}
+											{#if slot}<NationalityFlag nationality={slot.driver.nationality} />{/if}
+											{#if slot?.ownerName}<span class="owner-tag">{slot.ownerName}</span>{/if}
+										</td>
+										<td>{entry.points}</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+				</div>
+				<div>
+					<h3>Constructors</h3>
+					<div class="table-scroll">
+						<table>
+							<thead>
+								<tr>
+									<th>#</th>
+									<th>Car</th>
+									<th>Points</th>
+								</tr>
+							</thead>
+							<tbody>
+								{#each constructorStandingsSorted as entry, i (entry.key)}
+									{@const owners = entry.slotIndices
+										.map((idx) => slotFor(idx)?.ownerName)
+										.filter((n): n is string => !!n)}
+									<tr class:player={owners.includes(joinedName ?? '')}>
+										<td>{i + 1}</td>
+										<td>
+											{slotFor(entry.slotIndices[0])?.car.name ?? 'Unknown'}
+											{#if owners.length}<span class="owner-tag">{owners.join(', ')}</span>{/if}
+										</td>
+										<td>{entry.points}</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</section>
+	{/if}
 </main>
+
+{#if joining}
+	<LoadingOverlay message="Joining the challenge…" />
+{/if}
 
 <style>
 	main {
@@ -148,6 +255,7 @@
 	.statline {
 		display: flex;
 		align-items: center;
+		flex-wrap: wrap;
 		gap: 1rem;
 		margin-bottom: 1.5rem;
 		color: var(--text-dim);
@@ -160,7 +268,7 @@
 	}
 
 	.join {
-		margin-bottom: 2rem;
+		margin-bottom: 1.5rem;
 	}
 
 	.join h2 {
@@ -195,24 +303,13 @@
 		outline-offset: -1px;
 	}
 
-	.link-btn {
-		background: none;
-		border: none;
-		padding: 0;
-		color: var(--warning);
-		font-family: inherit;
-		font-size: inherit;
-		text-decoration: underline;
-		cursor: pointer;
-	}
-
-	.link-btn:hover {
-		color: var(--accent-hover);
-	}
-
 	.empty {
 		color: var(--text-dim);
 		margin-bottom: 1.5rem;
+	}
+
+	.empty strong {
+		color: var(--warning);
 	}
 
 	.error {
@@ -223,7 +320,67 @@
 		margin-bottom: 0.75rem;
 	}
 
+	.player-list {
+		list-style: none;
+		padding: 0;
+		margin: 0 0 1.5rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+
+	.player-list li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		background: var(--bg-elevated);
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		padding: 0.6rem 0.9rem;
+	}
+
+	.player-name {
+		font-weight: 700;
+	}
+
+	.status-pill {
+		color: var(--warning);
+	}
+
+	.status-pill.status-done {
+		color: var(--accent-hover);
+		border-color: var(--accent);
+	}
+
+	.scoreboards {
+		display: flex;
+		gap: 2rem;
+		flex-wrap: wrap;
+	}
+
+	.scoreboards > div {
+		flex: 1;
+		min-width: 16rem;
+	}
+
 	table {
 		margin-bottom: 0.75rem;
+	}
+
+	tr.player td {
+		color: var(--accent);
+		font-weight: 700;
+	}
+
+	.owner-tag {
+		display: inline-block;
+		margin-left: 0.4rem;
+		font-size: 0.75rem;
+		color: var(--text-dim);
+	}
+
+	tr.player .owner-tag {
+		color: var(--accent-hover);
 	}
 </style>

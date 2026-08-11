@@ -1,38 +1,41 @@
 import { error, json } from '@sveltejs/kit';
-import { requireSupabase } from '$lib/server/platform';
-import { getChallenge, insertResult, listResults } from '$lib/server/supabase/client';
+import { requireKv, requireSupabase } from '$lib/server/platform';
+import type { GridSlot } from '$lib/server/pool/types';
+import { getChallenge, submitPlayerPicks, tryLockChallenge } from '$lib/server/supabase/client';
 import type { RequestHandler } from './$types';
 
-const MAX_PARTICIPANTS = 3;
 const MAX_NAME_LENGTH = 40;
 
 interface SubmitBody {
 	playerName: string;
-	bestDriverPosition: number | null;
-	bestConstructorPosition: number | null;
-	shareGrid: string;
+	picks: GridSlot[];
+}
+
+function isValidPicks(value: unknown): value is GridSlot[] {
+	if (!Array.isArray(value) || value.length < 1 || value.length > 2) return false;
+	return value.every((slot) => {
+		if (!slot || typeof slot !== 'object') return false;
+		const s = slot as Record<string, unknown>;
+		return (
+			typeof s.slotIndex === 'number' && typeof s.finalRating === 'number' && !!s.driver && !!s.car
+		);
+	});
 }
 
 function isValidBody(value: unknown): value is SubmitBody {
 	if (!value || typeof value !== 'object') return false;
 	const body = value as Record<string, unknown>;
 	if (typeof body.playerName !== 'string' || body.playerName.trim().length === 0) return false;
-	if (body.bestDriverPosition !== null && typeof body.bestDriverPosition !== 'number') return false;
-	if (body.bestConstructorPosition !== null && typeof body.bestConstructorPosition !== 'number') {
-		return false;
-	}
-	return typeof body.shareGrid === 'string';
+	return isValidPicks(body.picks);
 }
 
 export const POST: RequestHandler = async ({ request, params, platform }) => {
 	const config = requireSupabase(platform);
+	const kv = requireKv(platform);
 
 	const body = await request.json().catch(() => null);
 	if (!isValidBody(body)) {
-		error(
-			400,
-			'body must be { playerName, bestDriverPosition, bestConstructorPosition, shareGrid }'
-		);
+		error(400, 'body must be { playerName, picks: GridSlot[] }');
 	}
 
 	const challenge = await getChallenge(config, params.id);
@@ -45,30 +48,20 @@ export const POST: RequestHandler = async ({ request, params, platform }) => {
 
 	const playerName = body.playerName.trim().slice(0, MAX_NAME_LENGTH);
 
-	// Not race-safe against two people submitting the *4th* slot at the same
-	// instant — acceptable for a casual 3-friends game; the DB's unique
-	// constraint (checked via the `duplicate` outcome below) is the real,
-	// always-correct guard against the same name submitting twice.
-	const existing = await listResults(config, params.id);
-	const alreadyIn = existing.some((r) => r.player_name === playerName);
-	if (!alreadyIn && existing.length >= MAX_PARTICIPANTS) {
-		error(409, 'This challenge already has 3 players');
-	}
-
-	const outcome = await insertResult(config, {
+	const updated = await submitPlayerPicks(config, {
 		challengeId: params.id,
 		playerName,
-		bestDriverPosition: body.bestDriverPosition,
-		bestConstructorPosition: body.bestConstructorPosition,
-		shareGrid: body.shareGrid
+		picks: body.picks
 	});
-
-	if (outcome.status === 'duplicate') {
-		error(409, `"${playerName}" already submitted a result for this challenge`);
-	}
-	if (outcome.status === 'error') {
-		error(502, `Failed to save result: ${outcome.httpStatus}`);
+	if (!updated) {
+		error(404, `"${playerName}" hasn't joined this challenge`);
 	}
 
-	return json(outcome.row);
+	const outcome = await tryLockChallenge(config, kv, params.id, platform?.context);
+
+	return json({
+		locked: outcome.locked,
+		finalGrid: outcome.locked ? outcome.finalGrid : undefined,
+		challengeSeed: challenge.seed
+	});
 };

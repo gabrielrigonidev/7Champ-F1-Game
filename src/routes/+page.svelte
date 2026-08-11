@@ -6,7 +6,8 @@
 	import { matchHistoryState } from '$lib/state/matchHistoryState.svelte';
 	import { stickerAlbumState } from '$lib/state/stickerAlbumState.svelte';
 	import { MODE_NAMES } from '$lib/format';
-	import { BUDGET_CAP_STARTING_BUDGET, STARTING_BUDGET } from '$lib/ratingEngine/rerollCostCurve';
+	import { BUDGET_CAP_TOTAL_BUDGET } from '$lib/ratingEngine/rerollCostCurve';
+	import LoadingOverlay from '$lib/components/LoadingOverlay.svelte';
 	import PixelArt from '$lib/components/PixelArt.svelte';
 	import {
 		DUEL_PALETTE,
@@ -152,10 +153,12 @@
 				<strong>Budget Cap {budgetCapEnabled ? 'On' : 'Off'}</strong>
 				<span>
 					{#if budgetCapEnabled}
-						Starting budget cut to <strong>{BUDGET_CAP_STARTING_BUDGET}</strong> (from {STARTING_BUDGET}).
-						Tougher trade-offs, fewer rerolls you can actually afford.
+						A real <strong>${BUDGET_CAP_TOTAL_BUDGET}M</strong> cost cap — hiring drivers and cars costs
+						real money now, out of the same pot that pays for rerolls. Legendary picks (90+) cost disproportionately
+						more.
 					{:else}
-						Optional harder ruleset — tightens your starting budget before you draft.
+						Optional harder ruleset — adds a real ${BUDGET_CAP_TOTAL_BUDGET}M cost cap covering both
+						your picks and your rerolls.
 					{/if}
 				</span>
 			</span>
@@ -178,14 +181,15 @@
 			{/each}
 		</div>
 
-		{#if matchState.loading}
-			<p class="loading"><span class="spinner"></span>Drawing grid…</p>
-		{/if}
 		{#if matchState.errorMessage}
 			<p class="error">{matchState.errorMessage}</p>
 		{/if}
 	</section>
 </main>
+
+{#if matchState.loading}
+	<LoadingOverlay message="Drawing your grid…" />
+{/if}
 
 <style>
 	main {
@@ -445,11 +449,6 @@
 	.mode-card span {
 		color: var(--text-dim);
 		font-size: 0.9rem;
-	}
-
-	.loading {
-		margin-top: 1rem;
-		color: var(--text-dim);
 	}
 
 	.error {
