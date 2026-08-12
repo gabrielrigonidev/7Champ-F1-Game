@@ -160,6 +160,59 @@ function buildF1CarRows(): string[] {
 
 export const CAR_ROWS = buildF1CarRows();
 
+// Same silhouette as CAR_ROWS, but split into the 3 parts a Frankenstein Car
+// draft actually assembles (cockpit → driver, rear floor + rear wing →
+// engine, forward tub/nose + front wing → chassis) instead of one uniform
+// body color. The draft screen recolors each region from grey ("not
+// installed yet") to its part's color the moment that pick is revealed, so
+// the car visibly gets built piece by piece.
+function buildGarageCarRows(): string[] {
+	const grid = blankGrid(CAR_COLS, CAR_GRID_ROWS);
+
+	fillRect(grid, 5, 6, 12, 8, 'E'); // rear floor — engine bay, ahead of the rear wheel
+	fillRect(grid, 13, 6, 26, 8, 'H'); // forward floor/tub through to the nose taper
+	fillRect(grid, 27, 7, 29, 7, 'H'); // nose tapering to a point
+	fillRect(grid, 13, 4, 19, 6, 'C'); // cockpit hump — driver's seat
+	fillRect(grid, 15, 3, 17, 4, 'C');
+	fillRect(grid, 2, 1, 8, 2, 'E'); // rear wing — mounted off the engine/gearbox
+	fillRect(grid, 4, 2, 5, 6, 'E'); // strut
+	fillRect(grid, 25, 8, 31, 9, 'H'); // front wing — chassis aero
+	fillCircle(grid, 8, 10, 3, 'W'); // rear wheel, exposed (open-wheel look)
+	fillCircle(grid, 24, 10, 3, 'W'); // front wheel
+
+	return grid.map((row) => row.join(''));
+}
+
+export const GARAGE_CAR_ROWS = buildGarageCarRows();
+
+// Locked (not-yet-drafted) regions share one dim "unpainted panel" grey;
+// each part switches to this color the instant its pick is revealed.
+export const GARAGE_LOCKED_COLOR = '#2a2a35';
+export const GARAGE_PART_COLORS = {
+	driver: '#f5c518',
+	engine: '#e10600',
+	chassis: '#d4d8dd'
+} as const;
+export const GARAGE_WHEEL_COLOR = '#0a0a0d';
+
+// Generic "i" info-tooltip glyph — a filled disc with the dot+stem punched
+// out in the page background color. Deliberately neutral/muted (text-dim
+// disc, bg-colored glyph) so it never competes with real content; used
+// wherever Tooltip.svelte needs a trigger icon, not just Match History.
+function buildInfoIconRows(): string[] {
+	const grid = blankGrid(11, 11);
+	fillCircle(grid, 5, 5, 5, 'O');
+	fillRect(grid, 4, 2, 6, 3, 'I'); // dot
+	fillRect(grid, 4, 5, 6, 8, 'I'); // stem
+	return grid.map((row) => row.join(''));
+}
+
+export const INFO_ICON_ROWS = buildInfoIconRows();
+export const INFO_ICON_PALETTE: Record<string, string> = {
+	O: '#9a9aa8',
+	I: '#0b0b10'
+};
+
 export const CAR_PALETTE: Record<string, string> = {
 	R: '#e10600',
 	N: '#111116',

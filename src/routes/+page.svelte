@@ -10,6 +10,8 @@
 	import LoadingOverlay from '$lib/components/LoadingOverlay.svelte';
 	import PixelArt from '$lib/components/PixelArt.svelte';
 	import {
+		CAR_PALETTE,
+		CAR_ROWS,
 		DUEL_PALETTE,
 		DUEL_ROWS,
 		FLAG_PALETTE,
@@ -106,10 +108,6 @@
 			</button>
 		</div>
 
-		<a class="rivals-cta" href={resolve('/rivals')}>
-			Racing solo? Try <strong>Grid Rivals</strong> — challenge up to 2 friends on the same grid →
-		</a>
-
 		{#if hasHistory}
 			<p class="recap">
 				{#if bestEverDriverPosition !== null}
@@ -179,6 +177,19 @@
 					</div>
 				</button>
 			{/each}
+
+			<a
+				class="mode-card rivals-card"
+				href={resolve('/rivals')}
+				in:fly={{ y: 8, duration: 250, delay: modeOptions.length * 80 }}
+			>
+				<span class="new-badge">New</span>
+				<PixelArt rows={CAR_ROWS} palette={CAR_PALETTE} cell={1.7} label="" />
+				<div class="mode-copy">
+					<strong>Grid Rivals</strong>
+					<span>Challenge up to 2 friends on one shared grid — same draw, same race.</span>
+				</div>
+			</a>
 		</div>
 
 		{#if matchState.errorMessage}
@@ -228,22 +239,6 @@
 		justify-content: center;
 		gap: 1rem;
 		flex-wrap: wrap;
-	}
-
-	.rivals-cta {
-		display: inline-block;
-		margin-top: 1.1rem;
-		color: var(--text-dim);
-		font-size: 0.88rem;
-		text-decoration: none;
-	}
-
-	.rivals-cta strong {
-		color: var(--warning);
-	}
-
-	.rivals-cta:hover {
-		color: var(--text);
 	}
 
 	.recap {
@@ -434,6 +429,51 @@
 	.mode-card:disabled {
 		opacity: 0.5;
 		cursor: not-allowed;
+	}
+
+	.rivals-card {
+		position: relative;
+		text-decoration: none;
+		border-color: var(--accent);
+		background: linear-gradient(
+			135deg,
+			color-mix(in srgb, var(--accent) 16%, var(--bg-elevated)),
+			var(--bg-elevated)
+		);
+		box-shadow: 0 0 0 1px var(--accent);
+		animation: rivals-glow 2.4s ease-in-out infinite;
+	}
+
+	.rivals-card:hover {
+		border-color: var(--accent-hover);
+		transform: translateX(4px);
+	}
+
+	@keyframes rivals-glow {
+		0%,
+		100% {
+			box-shadow: 0 0 0 1px var(--accent);
+		}
+		50% {
+			box-shadow:
+				0 0 0 1px var(--accent),
+				0 0 18px 2px color-mix(in srgb, var(--accent) 55%, transparent);
+		}
+	}
+
+	.new-badge {
+		position: absolute;
+		top: -0.6rem;
+		right: 1rem;
+		background: var(--accent);
+		color: var(--accent-text);
+		font-size: 0.68rem;
+		font-weight: 800;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		padding: 0.22rem 0.55rem;
+		border-radius: 999px;
+		box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
 	}
 
 	.mode-copy {

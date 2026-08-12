@@ -236,104 +236,93 @@
 
 			{#if !matchState.revealScreenDismissed}
 				{#if matchState.mode === 2}
-					<EngineChassisDiagram>
+					<EngineChassisDiagram
+						driverRevealed={matchState.revealStep > 0}
+						engineRevealed={matchState.revealStep > 1}
+						chassisRevealed={matchState.revealComplete}
+						installingPart={shufflingSquareIndex === 0
+							? 'driver'
+							: shufflingSquareIndex === 1
+								? 'engine'
+								: shufflingSquareIndex === 2
+									? 'chassis'
+									: null}
+					>
 						{#snippet driverCard()}
-							<div
-								class="reveal-square"
-								class:revealed={matchState.revealStep > 0}
-								class:shuffling={shufflingSquareIndex === 0}
-							>
-								{#if shufflingSquareIndex === 0}
-									<span class="mystery shuffling-glyph">
-										<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
-									</span>
-								{:else if matchState.revealStep > 0}
-									<div in:fly={{ y: 10, duration: 250 }}>
-										<strong>{formatDriverName(matchState.playerSlots[0].driver)}</strong>
-										<span
-											><NationalityFlag
-												nationality={matchState.playerSlots[0].driver.nationality}
-											/> ·
-											{matchState.playerSlots[0].driver.sourceYear}</span
+							{#if shufflingSquareIndex === 0}
+								<span class="mystery shuffling-glyph">
+									<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
+								</span>
+							{:else if matchState.revealStep > 0}
+								<div class="part-info" in:fly={{ y: 10, duration: 250 }}>
+									<strong>{formatDriverName(matchState.playerSlots[0].driver)}</strong>
+									<span
+										><NationalityFlag nationality={matchState.playerSlots[0].driver.nationality} /> ·
+										{matchState.playerSlots[0].driver.sourceYear}</span
+									>
+									<RatingBadge value={matchState.playerSlots[0].driverRating} />
+									{#if matchState.budgetCapEnabled}
+										<span class="cost-tag"
+											>{formatBudget(costFromRating(matchState.playerSlots[0].driverRating))}</span
 										>
-										<RatingBadge value={matchState.playerSlots[0].driverRating} />
-										{#if matchState.budgetCapEnabled}
-											<span class="cost-tag"
-												>{formatBudget(
-													costFromRating(matchState.playerSlots[0].driverRating)
-												)}</span
-											>
-										{/if}
-									</div>
-								{:else}
-									<span class="mystery">
-										<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
-									</span>
-								{/if}
-							</div>
+									{/if}
+								</div>
+							{:else}
+								<span class="mystery">
+									<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
+								</span>
+							{/if}
 						{/snippet}
 						{#snippet engineCard()}
-							<div
-								class="reveal-square"
-								class:revealed={matchState.revealStep > 1}
-								class:shuffling={shufflingSquareIndex === 1}
-							>
-								{#if shufflingSquareIndex === 1}
-									<span class="mystery shuffling-glyph">
-										<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
-									</span>
-								{:else if matchState.revealStep > 1}
-									<div in:fly={{ y: 10, duration: 250 }}>
-										<strong>{matchState.playerSlots[0].car.engine?.name}</strong>
-										<span>Engine · {matchState.playerSlots[0].car.engine?.sourceYear}</span>
-										<RatingBadge value={matchState.playerSlots[0].car.engine?.score ?? 0} />
-										{#if matchState.budgetCapEnabled}
-											<span class="cost-tag"
-												>{formatBudget(
-													costFromRating(matchState.playerSlots[0].car.engine?.score ?? 0)
-												)}</span
-											>
-										{/if}
-									</div>
-								{:else}
-									<span class="mystery">
-										<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
-									</span>
-								{/if}
-							</div>
+							{#if shufflingSquareIndex === 1}
+								<span class="mystery shuffling-glyph">
+									<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
+								</span>
+							{:else if matchState.revealStep > 1}
+								<div class="part-info" in:fly={{ y: 10, duration: 250 }}>
+									<strong>{matchState.playerSlots[0].car.engine?.name}</strong>
+									<span>Engine · {matchState.playerSlots[0].car.engine?.sourceYear}</span>
+									<RatingBadge value={matchState.playerSlots[0].car.engine?.score ?? 0} />
+									{#if matchState.budgetCapEnabled}
+										<span class="cost-tag"
+											>{formatBudget(
+												costFromRating(matchState.playerSlots[0].car.engine?.score ?? 0)
+											)}</span
+										>
+									{/if}
+								</div>
+							{:else}
+								<span class="mystery">
+									<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
+								</span>
+							{/if}
 						{/snippet}
 						{#snippet chassisCard()}
-							<div
-								class="reveal-square"
-								class:revealed={matchState.revealComplete}
-								class:shuffling={shufflingSquareIndex === 2}
-							>
-								{#if shufflingSquareIndex === 2}
-									<span class="mystery shuffling-glyph">
-										<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
-									</span>
-								{:else if matchState.revealComplete}
-									<div in:fly={{ y: 10, duration: 250 }}>
-										<strong>{matchState.playerSlots[0].car.chassis?.name}</strong>
-										<span>Chassis · {matchState.playerSlots[0].car.chassis?.sourceYear}</span>
-										<RatingBadge value={matchState.playerSlots[0].car.chassis?.score ?? 0} />
-										{#if matchState.budgetCapEnabled}
-											<span class="cost-tag"
-												>{formatBudget(
-													costFromRating(matchState.playerSlots[0].car.chassis?.score ?? 0)
-												)}</span
-											>
-										{/if}
-										{#if matchState.playerSlots[0].extremeMismatch}
-											<ExtremeMismatchBadge />
-										{/if}
-									</div>
-								{:else}
-									<span class="mystery">
-										<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
-									</span>
-								{/if}
-							</div>
+							{#if shufflingSquareIndex === 2}
+								<span class="mystery shuffling-glyph">
+									<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
+								</span>
+							{:else if matchState.revealComplete}
+								<div class="part-info" in:fly={{ y: 10, duration: 250 }}>
+									<strong>{matchState.playerSlots[0].car.chassis?.name}</strong>
+									<span>Chassis · {matchState.playerSlots[0].car.chassis?.sourceYear}</span>
+									<RatingBadge value={matchState.playerSlots[0].car.chassis?.score ?? 0} />
+									{#if matchState.budgetCapEnabled}
+										<span class="cost-tag"
+											>{formatBudget(
+												costFromRating(matchState.playerSlots[0].car.chassis?.score ?? 0)
+											)}</span
+										>
+									{/if}
+									{#if matchState.playerSlots[0].extremeMismatch}
+										<ExtremeMismatchBadge />
+									{/if}
+								</div>
+							{:else}
+								<span class="mystery">
+									<PixelArt rows={CARD_BACK_ROWS} palette={CARD_BACK_PALETTE} cell={3} label="" />
+								</span>
+							{/if}
 						{/snippet}
 					</EngineChassisDiagram>
 				{:else}
@@ -1120,17 +1109,19 @@
 		background: var(--bg-elevated-2);
 	}
 
-	.reveal-square .mystery {
+	.mystery {
 		font-size: 3rem;
 		font-weight: 900;
 		color: var(--text-dim);
 	}
 
-	.reveal-square strong {
+	.reveal-square strong,
+	.part-info strong {
 		font-size: 1rem;
 	}
 
-	.reveal-square span {
+	.reveal-square span,
+	.part-info span {
 		display: block;
 		color: var(--text-dim);
 		font-size: 0.85rem;
@@ -1141,7 +1132,7 @@
 		border-color: var(--warning);
 	}
 
-	.reveal-square .shuffling-glyph {
+	.shuffling-glyph {
 		display: inline-block;
 		animation: shuffle-shake 0.35s ease-in-out infinite;
 		color: var(--warning);

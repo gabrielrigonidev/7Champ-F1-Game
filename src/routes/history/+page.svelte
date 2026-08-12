@@ -4,12 +4,14 @@
 	import {
 		matchHistoryState,
 		SEVEN_CHAMP_TARGET,
-		type AlbumEntry
+		type AlbumEntry,
+		type AlbumPick
 	} from '$lib/state/matchHistoryState.svelte';
 	import { buildHistoryShareText } from '$lib/album/historyShare';
 	import { MODE_NAMES } from '$lib/format';
 	import PixelArt from '$lib/components/PixelArt.svelte';
 	import NationalityFlag from '$lib/components/NationalityFlag.svelte';
+	import Tooltip from '$lib/components/Tooltip.svelte';
 	import { STAR_PALETTE, STAR_ROWS, TROPHY_PALETTE, TROPHY_ROWS } from '$lib/pixelArt';
 
 	// Feature-detected the same way as the season-complete share card
@@ -31,6 +33,22 @@
 		await navigator.clipboard.writeText(text);
 		copiedId = entry.id;
 		setTimeout(() => (copiedId = null), 2000);
+	}
+
+	// Mode 1's 2 picks always share 1 car (isSharedCar) — group them so the
+	// car name/year prints once instead of once per driver. Mode 2's single
+	// pick is already its own group of 1, so this needs no mode check.
+	function groupPicksByCar(picks: AlbumPick[]) {
+		const groups: { drivers: AlbumPick[]; carName: string; carYear: number }[] = [];
+		for (const pick of picks) {
+			const last = groups[groups.length - 1];
+			if (last && last.carName === pick.carName && last.carYear === pick.carYear) {
+				last.drivers.push(pick);
+			} else {
+				groups.push({ drivers: [pick], carName: pick.carName, carYear: pick.carYear });
+			}
+		}
+		return groups;
 	}
 </script>
 
@@ -66,7 +84,12 @@
 							<th>Mode</th>
 							<th>Picks</th>
 							<th>Result</th>
-							<th>Rare?</th>
+							<th
+								>Rare?
+								<Tooltip
+									text="Rare combos mix eras — your driver(s) and car add up to a 20+ year gap. The bigger the mismatch, the rarer the pick."
+								/></th
+							>
 							<th>Share</th>
 						</tr>
 					</thead>
@@ -76,10 +99,14 @@
 								<td>{new Date(entry.completedAt).toLocaleDateString()}</td>
 								<td>{MODE_NAMES[entry.mode]}</td>
 								<td>
-									{#each entry.picks as pick, i (i)}
+									{#each groupPicksByCar(entry.picks) as group, gi (gi)}
 										<div>
-											{pick.driverLabel} (<NationalityFlag nationality={pick.driverNationality} />
-											{pick.driverYear}) — {pick.carName} ({pick.carYear})
+											{#each group.drivers as pick, di (di)}
+												{#if di > 0}<span class="driver-sep"> &amp; </span>{/if}{pick.driverLabel}
+												(<NationalityFlag nationality={pick.driverNationality} />
+												{pick.driverYear})
+											{/each}
+											— {group.carName} ({group.carYear})
 										</div>
 									{/each}
 								</td>

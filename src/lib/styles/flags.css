@@ -15,7 +15,11 @@
 	line-height: 1em;
 }
 .fi:before {
-	content: ' ';
+	/* Must be a non-breaking space, not a plain " " — a plain space is
+	   collapsible whitespace, so browsers can size its line box to 0
+	   height, making the flag invisible despite a correct background-image
+	   and width. */
+	content: '\00a0';
 }
 .fi-ar {
 	background-image: url(../assets/flags/ar.svg);
