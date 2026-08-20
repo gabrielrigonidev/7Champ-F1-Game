@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { browser } from '$app/environment';
 	import { matchState } from '$lib/state/matchState.svelte';
+	import { authState } from '$lib/state/authState.svelte';
 	import { MODE_NAMES, formatDriverName } from '$lib/format';
 	import { runFullMiniSeason } from '$lib/sim/runFullMiniSeason';
 	import { constructorStandings, type CarAssignment } from '$lib/sim/scoreboard';
@@ -15,7 +16,15 @@
 	let { data }: { data: PageData } = $props();
 
 	let info = $state<ChallengeInfo>(data.info);
-	let playerName = $state('');
+	// Prefilled (not locked) from the signed-in Google/email profile — the
+	// page is already gated to logged-in users, so this is available as soon
+	// as the component mounts.
+	let playerName = $state(
+		authState.user?.user_metadata?.full_name ??
+			authState.user?.user_metadata?.name ??
+			authState.user?.email ??
+			''
+	);
 	let joining = $state(false);
 	let joinError = $state<string | null>(null);
 	let now = $state(Date.now());
@@ -65,8 +74,9 @@
 				joinError = matchState.errorMessage ?? 'Failed to start your grid';
 				return;
 			}
-			joinedName = matchState.challengePlayerName ?? name;
-			localStorage.setItem(joinedKey, joinedName);
+			const resolvedName = matchState.challengePlayerName ?? name;
+			joinedName = resolvedName;
+			localStorage.setItem(joinedKey, resolvedName);
 			goto(resolve('/play'));
 		} finally {
 			joining = false;

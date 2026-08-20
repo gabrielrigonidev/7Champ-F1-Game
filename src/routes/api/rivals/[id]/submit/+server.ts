@@ -29,7 +29,8 @@ function isValidBody(value: unknown): value is SubmitBody {
 	return isValidPicks(body.picks);
 }
 
-export const POST: RequestHandler = async ({ request, params, platform }) => {
+export const POST: RequestHandler = async ({ request, params, platform, locals }) => {
+	if (!locals.user) error(401, 'Sign in to submit your Grid Rivals draft');
 	const config = requireSupabase(platform);
 	const kv = requireKv(platform);
 

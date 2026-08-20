@@ -7,11 +7,11 @@ const repoRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const envFile = path.join(repoRoot, '.env.migrate');
 
 // Hand-rolled instead of pulling in `dotenv` — this only ever needs to read
-// two KEY=value lines, not worth a dependency for.
+// one KEY=value line, not worth a dependency for.
 function loadEnvFile(filePath) {
 	if (!existsSync(filePath)) {
 		console.error(
-			`Missing ${filePath} — create it with PROD_DB_URL and TEST_DB_URL (direct connection strings, port 5432).`
+			`Missing ${filePath} — create it with TEST_DB_URL (direct connection string, port 5432).`
 		);
 		process.exit(1);
 	}
@@ -28,32 +28,26 @@ function loadEnvFile(filePath) {
 
 loadEnvFile(envFile);
 
-const targets = [
-	{ label: 'production', envVar: 'PROD_DB_URL' },
-	{ label: 'test', envVar: 'TEST_DB_URL' }
-];
-
-// Fail-fast: if production fails, don't touch test either — better to stop
-// and investigate than end up with the two databases out of sync in a new way.
-for (const { label, envVar } of targets) {
-	const url = process.env[envVar];
-	if (!url) {
-		console.error(`${envVar} is not set in .env.migrate.`);
-		process.exit(1);
-	}
-	console.log(`\n=== Pushing migrations to ${label} (${envVar}) ===`);
-	try {
-		execFileSync('npx', ['supabase', 'db', 'push', '--db-url', url], {
-			cwd: repoRoot,
-			stdio: 'inherit',
-			shell: true
-		});
-	} catch {
-		console.error(
-			`\nMigration push to ${label} failed — stopped before touching the remaining target(s).`
-		);
-		process.exit(1);
-	}
+// Production migrations run in CI (.github/workflows/deploy.yml), not from
+// here — no reason for a prod DB password to sit in a local plaintext file.
+// This is just a local/manual helper for iterating against the test DB
+// before pushing.
+const url = process.env.TEST_DB_URL;
+if (!url) {
+	console.error('TEST_DB_URL is not set in .env.migrate.');
+	process.exit(1);
 }
 
-console.log('\nAll targets migrated successfully.');
+console.log('\n=== Pushing migrations to test (TEST_DB_URL) ===');
+try {
+	execFileSync('npx', ['supabase', 'db', 'push', '--db-url', url], {
+		cwd: repoRoot,
+		stdio: 'inherit',
+		shell: true
+	});
+} catch {
+	console.error('\nMigration push to test failed.');
+	process.exit(1);
+}
+
+console.log('\nMigrated successfully.');

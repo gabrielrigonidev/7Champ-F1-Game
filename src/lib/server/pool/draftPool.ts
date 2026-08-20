@@ -4,15 +4,15 @@ import { createSeasonBundleMemo, fetchNonEmptyBundle, type SeasonBundleMemo } fr
 import { sampleConstructor } from './sampleRealPairing';
 import {
 	assembleMode1Slot,
-	buildFillerSlot,
 	buildMode1PlayerSlot,
 	buildMode2PlayerSlot,
+	buildUniqueFillerSlot,
 	drawMode1Driver,
 	sampleAffordableConstructor
 } from './slotBuilders';
-import type { GridSlot } from './types';
+import { GRID_SIZE, realConstructorIdsOf, type GridSlot } from './types';
 
-const FILLER_COUNT = { 1: 8, 2: 9 } as const;
+const FILLER_COUNT = { 1: GRID_SIZE - 2, 2: GRID_SIZE - 1 } as const;
 
 /**
  * Real historical (driver, team, year) filler slots, sequential on purpose:
@@ -25,15 +25,25 @@ const FILLER_COUNT = { 1: 8, 2: 9 } as const;
  */
 export async function fillRemainingSlots(
 	kv: KVNamespace,
-	startIndex: number,
+	existingGrid: GridSlot[],
 	count: number,
 	ctx?: WaitUntil,
 	memo: SeasonBundleMemo = createSeasonBundleMemo()
 ): Promise<GridSlot[]> {
+	// Seeded with every real team already on the grid (the player's own
+	// pick(s), and for Grid Rivals every joined player's picks) so fillers
+	// never duplicate a team that's already there.
+	const usedConstructorIds = new Set(existingGrid.flatMap(realConstructorIdsOf));
 	const fillers: GridSlot[] = [];
 	for (let i = 0; i < count; i++) {
-		const bundle = await fetchNonEmptyBundle(kv, memo, ctx);
-		fillers.push(buildFillerSlot(startIndex + i, bundle));
+		const slot = await buildUniqueFillerSlot(
+			kv,
+			memo,
+			ctx,
+			existingGrid.length + fillers.length,
+			usedConstructorIds
+		);
+		fillers.push(slot);
 	}
 	return fillers;
 }
@@ -49,12 +59,12 @@ export async function draftPool(
 
 	if (mode === 1) {
 		if (budgetCapEnabled) {
-			// Budget Cap flips the usual order: both drivers are drawn (and
-			// "confirmed") first, then the shared car is drawn constrained to
-			// whatever's left of the $140M total — matches spec's "depois que
-			// os pilotos são confirmados, o sorteio [do carro] é restrito".
+			// Budget Cap: only the very first draw of the match (driver 1) is
+			// unconstrained — nothing's been spent yet. Every draw after that
+			// is capped by whatever's left of the $140M total: driver 2 by what
+			// driver 1 cost, then the shared car by what both drivers cost.
 			const driver1 = await drawMode1Driver(kv, memo, ctx);
-			const driver2 = await drawMode1Driver(kv, memo, ctx);
+			const driver2 = await drawMode1Driver(kv, memo, ctx, BUDGET_CAP_TOTAL_BUDGET - driver1.cost);
 			const sharedCarBundle = await fetchNonEmptyBundle(kv, memo, ctx);
 			const carMaxCost = BUDGET_CAP_TOTAL_BUDGET - driver1.cost - driver2.cost;
 			const { constructor: sharedCar } = sampleAffordableConstructor(sharedCarBundle, carMaxCost);
@@ -70,7 +80,7 @@ export async function draftPool(
 		grid.push(await buildMode2PlayerSlot(0, kv, memo, ctx, budgetCapEnabled));
 	}
 
-	grid.push(...(await fillRemainingSlots(kv, grid.length, FILLER_COUNT[mode], ctx, memo)));
+	grid.push(...(await fillRemainingSlots(kv, grid, FILLER_COUNT[mode], ctx, memo)));
 
 	return grid;
 }

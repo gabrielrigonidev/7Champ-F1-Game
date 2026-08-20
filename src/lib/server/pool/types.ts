@@ -5,6 +5,12 @@ export interface GridSlotDriver {
 	familyName: string;
 	nationality: string;
 	sourceYear: number;
+	/** That driver's real standings in sourceYear — for the Sticker Album's
+	 *  detail view, not used by the rating engine (which only needs points/
+	 *  wins relative to the field, already baked into driverRating). */
+	seasonWins: number;
+	seasonPoints: number;
+	seasonPosition: number;
 }
 
 export interface GridSlotCarComponent {
@@ -19,8 +25,17 @@ export interface GridSlotCar {
 	constructorId: string;
 	name: string;
 	sourceYear: number;
+	/** The constructor's base country. Meaningless ('') for a Mode 2 Garage
+	 *  Build synthetic car, which isn't a real team. */
+	nationality: string;
+	/** That team's real standings in sourceYear — meaningless (left at 0) for
+	 *  a Mode 2 Garage Build synthetic car, which isn't a real team. See
+	 *  GridSlotDriver.seasonWins for why this exists. */
+	seasonWins: number;
+	seasonPoints: number;
+	seasonPosition: number;
 	/**
-	 * Mode 2 "Frankenstein Car" only: engine and chassis are drawn from
+	 * Mode 2 "Garage Build" only: engine and chassis are drawn from
 	 * independent (team, year) pairs. When present, `constructorId`/`name`/
 	 * `sourceYear` above become a synthetic "Your Team" identity (used for
 	 * Constructors' standings grouping and display) rather than a real
@@ -59,4 +74,23 @@ export interface GridSlot {
 
 export function isValidMode(value: unknown): value is 1 | 2 {
 	return value === 1 || value === 2;
+}
+
+// F1's current real grid size — 2 player picks + AI-filled historical
+// fillers for the rest, in both solo modes and Grid Rivals' shared grid.
+export const GRID_SIZE = 20;
+
+/**
+ * The real constructor(s) a slot's car is attributed to — a single id for
+ * every normal slot (player Mode 1/filler), or the engine's and chassis'
+ * ids independently for a Mode 2 "Garage Build" build (whose `car.
+ * constructorId` is the synthetic 'garage-build:player' identity, not a
+ * real team). Used to seed/track "teams already on this grid" so fillers
+ * never duplicate a team already present.
+ */
+export function realConstructorIdsOf(slot: GridSlot): string[] {
+	if (slot.car.engine && slot.car.chassis) {
+		return [slot.car.engine.constructorId, slot.car.chassis.constructorId];
+	}
+	return [slot.car.constructorId];
 }

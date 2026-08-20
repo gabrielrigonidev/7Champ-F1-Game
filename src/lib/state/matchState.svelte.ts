@@ -31,6 +31,8 @@ import {
 } from '$lib/sim/scoreboard';
 import { matchHistoryState, type AlbumPick } from './matchHistoryState.svelte';
 import { stickerAlbumState } from './stickerAlbumState.svelte';
+import { authState } from './authState.svelte';
+import { toastState } from './toastState.svelte';
 import type { StickerPick } from '$lib/album/stickers';
 
 export interface SharedCarRef {
@@ -51,8 +53,8 @@ interface RerollRequestBody {
 	fixedDriver?: { driverId: string; sourceYear: number };
 	fixedEngine?: SharedCarRef;
 	fixedChassis?: SharedCarRef;
-	/** Budget Cap only, component === 'engine' | 'chassis': ceiling for the
-	 * redrawn component, so the server never draws something unaffordable. */
+	/** Budget Cap only: ceiling for the redrawn item (driver, or mode 2's
+	 * engine/chassis), so the server never draws something unaffordable. */
 	maxCost?: number;
 }
 
@@ -123,7 +125,7 @@ class MatchState {
 	// Reveal order: driver(s) one at a time, car last (spec-inspired 7a0-style
 	// mystery reveal) — one step per player driver slot, plus the car step(s).
 	// Mode 1's shared car is one step (never independently rerollable); Mode
-	// 2's "Frankenstein Car" is two steps (engine, then chassis — each its
+	// 2's "Garage Build" is two steps (engine, then chassis — each its
 	// own reroll-eligible card, same as the driver steps).
 	carRevealSteps = $derived(this.mode === 2 ? 2 : 1);
 	revealSequenceLength = $derived(this.playerSlots.length + this.carRevealSteps);
@@ -361,6 +363,14 @@ class MatchState {
 				constructorId: this.grid[0].car.constructorId,
 				sourceYear: this.grid[0].car.sourceYear
 			};
+			// Ceiling for the redrawn driver: what's left after this reroll's
+			// fee, plus the old driver's own cost back (they're being
+			// replaced, not added on top of) — the shared car isn't
+			// re-drawn by a driver reroll, so it isn't part of this.
+			if (this.budgetCapEnabled) {
+				const fee = budgetCapRerollCost(rerollNumber);
+				body.maxCost = this.budgetRemaining - fee + oldSlotCost;
+			}
 		} else {
 			const slot = this.grid[0];
 			const driverRef = { driverId: slot.driver.driverId, sourceYear: slot.driver.sourceYear };
@@ -378,6 +388,10 @@ class MatchState {
 			if (target.kind === 'driver') {
 				body.fixedEngine = engineRef;
 				body.fixedChassis = chassisRef;
+				if (this.budgetCapEnabled) {
+					const fee = budgetCapRerollCost(rerollNumber);
+					body.maxCost = this.budgetRemaining - fee + costFromRating(slot.driverRating);
+				}
 			} else if (target.kind === 'engine') {
 				body.fixedDriver = driverRef;
 				body.fixedChassis = chassisRef;
@@ -510,6 +524,7 @@ class MatchState {
 			this.seasonComplete = true;
 			this.recordMatchHistoryEntry();
 			this.recordStickers();
+			this.recordAchievements();
 			return;
 		}
 		this.raceIndex += 1;
@@ -528,12 +543,16 @@ class MatchState {
 			isHypothetical: s.isHypothetical,
 			isSharedCar: s.isSharedCar
 		}));
-		matchHistoryState.recordMatch({
-			mode: this.mode,
-			picks,
-			bestDriverPosition: this.bestDriverPosition,
-			bestConstructorPosition: this.bestConstructorPosition
-		});
+		matchHistoryState.recordMatch(
+			{
+				mode: this.mode,
+				picks,
+				bestDriverPosition: this.bestDriverPosition,
+				bestConstructorPosition: this.bestConstructorPosition,
+				budgetCapEnabled: this.budgetCapEnabled
+			},
+			authState.supabase
+		);
 	}
 
 	private recordStickers() {
@@ -545,14 +564,26 @@ class MatchState {
 			isHypothetical: s.isHypothetical,
 			isSharedCar: s.isSharedCar,
 			driverLabel: formatDriverName(s.driver),
-			// Frankenstein Car (Mode 2) slots have no real team behind them.
+			// Garage Build (Mode 2) slots have no real team behind them.
 			hasRealTeam: !s.car.engine
 		}));
 		// recordMatch() dedups first-collect-wins with no return value — diff
 		// the collection size to know how many of this match's picks were new.
 		const before = Object.keys(stickerAlbumState.stickers).length;
-		stickerAlbumState.recordMatch(picks);
+		stickerAlbumState.recordMatch(picks, authState.supabase);
 		this.newStickerCount = Object.keys(stickerAlbumState.stickers).length - before;
+	}
+
+	/** Runs after the match history entry and stickers above are both
+	 * recorded, so evaluateAchievements() sees the fresh combined state. */
+	private recordAchievements() {
+		const newlyUnlocked = matchHistoryState.recomputeAchievements(
+			stickerAlbumState.stickers,
+			authState.supabase
+		);
+		for (const def of newlyUnlocked) {
+			toastState.success(`Achievement unlocked: ${def.name}`);
+		}
 	}
 }
 

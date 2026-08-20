@@ -23,7 +23,7 @@ export function isRareCombo(rarityScore: number): boolean {
 }
 
 /**
- * Mode 2 "Frankenstein Car": the engine and chassis are drawn independently
+ * Mode 2 "Garage Build": the engine and chassis are drawn independently
  * on purpose (spec explicitly wants no penalty for an anachronistic build) —
  * this only flags it for display (a badge), reusing the same threshold as
  * driver/car rarity since both express "how far apart are these two years".

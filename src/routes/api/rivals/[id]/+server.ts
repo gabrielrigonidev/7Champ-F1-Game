@@ -3,7 +3,8 @@ import { requireKv, requireSupabase } from '$lib/server/platform';
 import { getChallenge, getPlayers, tryLockChallenge } from '$lib/server/supabase/client';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = async ({ params, platform }) => {
+export const GET: RequestHandler = async ({ params, platform, locals }) => {
+	if (!locals.user) error(401, 'Sign in to view this Grid Rivals challenge');
 	const config = requireSupabase(platform);
 	const kv = requireKv(platform);
 

@@ -8,6 +8,7 @@
 	import { MODE_NAMES } from '$lib/format';
 	import { BUDGET_CAP_TOTAL_BUDGET } from '$lib/ratingEngine/rerollCostCurve';
 	import LoadingOverlay from '$lib/components/LoadingOverlay.svelte';
+	import HowItWorksModal from '$lib/components/HowItWorksModal.svelte';
 	import PixelArt from '$lib/components/PixelArt.svelte';
 	import {
 		CAR_PALETTE,
@@ -16,8 +17,8 @@
 		DUEL_ROWS,
 		FLAG_PALETTE,
 		FLAG_ROWS,
-		FRANKENSTEIN_PALETTE,
-		FRANKENSTEIN_ROWS,
+		GARAGE_BUILD_PALETTE,
+		GARAGE_BUILD_ROWS,
 		HELMET_PALETTE,
 		HELMET_ROWS,
 		TROPHY_PALETTE,
@@ -37,8 +38,8 @@
 			mode: 2 as const,
 			title: MODE_NAMES[2],
 			desc: '1 driver + a car built from a mismatched engine and chassis.',
-			icon: FRANKENSTEIN_ROWS,
-			palette: FRANKENSTEIN_PALETTE,
+			icon: GARAGE_BUILD_ROWS,
+			palette: GARAGE_BUILD_PALETTE,
 			iconCell: 3.2
 		}
 	];
@@ -55,13 +56,6 @@
 			palette: FLAG_PALETTE
 		},
 		{ text: '5 races. Two titles up for grabs.', icon: TROPHY_ROWS, palette: TROPHY_PALETTE }
-	];
-
-	const howItWorksSteps = [
-		'Pick Skill Duel or Frankenstein Car.',
-		'Draw your grid blind — budget and up to 3 rerolls decide who you keep.',
-		'Lock in and race a 5-round mini-season.',
-		"Chase the Drivers' or Constructors' title to win."
 	];
 
 	let showHowItWorks = $state(false);
@@ -117,15 +111,11 @@
 				<a href={resolve('/history')}>View History</a> · <a href={resolve('/album')}>View Album</a>
 			</p>
 		{/if}
-
-		{#if showHowItWorks}
-			<ol class="how-it-works card" in:fly={{ y: -8, duration: 200 }}>
-				{#each howItWorksSteps as step, i (step)}
-					<li><span class="step-number">{i + 1}</span>{step}</li>
-				{/each}
-			</ol>
-		{/if}
 	</section>
+
+	{#if showHowItWorks}
+		<HowItWorksModal onClose={() => (showHowItWorks = false)} />
+	{/if}
 
 	<div class="features">
 		{#each pitchPoints as point, i (point.text)}
@@ -254,39 +244,6 @@
 	.btn-lg {
 		font-size: 1.05rem;
 		padding: 0.8rem 1.6rem;
-	}
-
-	.how-it-works {
-		list-style: none;
-		text-align: left;
-		max-width: 26rem;
-		margin: 1.5rem auto 0;
-		padding: 1rem 1.25rem;
-		display: flex;
-		flex-direction: column;
-		gap: 0.6rem;
-	}
-
-	.how-it-works li {
-		display: flex;
-		align-items: baseline;
-		gap: 0.6rem;
-		color: var(--text-dim);
-		font-size: 0.9rem;
-	}
-
-	.step-number {
-		flex-shrink: 0;
-		width: 1.4rem;
-		height: 1.4rem;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		border-radius: 50%;
-		background: var(--bg-elevated-2);
-		color: var(--warning);
-		font-size: 0.75rem;
-		font-weight: 700;
 	}
 
 	.features {

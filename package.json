@@ -39,6 +39,8 @@
 		"wrangler": "^4.97.0"
 	},
 	"dependencies": {
-		"@fontsource/titillium-web": "^5.3.0"
+		"@fontsource/titillium-web": "^5.3.0",
+		"@supabase/ssr": "^0.12.4",
+		"@supabase/supabase-js": "^2.112.3"
 	}
 }

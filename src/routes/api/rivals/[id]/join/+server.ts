@@ -16,7 +16,8 @@ function isValidBody(value: unknown): value is JoinBody {
 	return typeof body.playerName === 'string' && body.playerName.trim().length > 0;
 }
 
-export const POST: RequestHandler = async ({ request, params, platform }) => {
+export const POST: RequestHandler = async ({ request, params, platform, locals }) => {
+	if (!locals.user) error(401, 'Sign in to join this Grid Rivals challenge');
 	const config = requireSupabase(platform);
 
 	const body = await request.json().catch(() => null);

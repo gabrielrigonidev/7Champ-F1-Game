@@ -2,15 +2,16 @@
 	import { ratingTier } from '$lib/ratingEngine/ratingTier';
 
 	interface Props {
-		value: number;
+		/** Null only for stickers collected before rating was tracked. */
+		value: number | null;
 	}
 	let { value }: Props = $props();
 
-	const tier = $derived(ratingTier(value));
+	const tier = $derived(value === null ? 'low' : ratingTier(value));
 </script>
 
 <div class="rating-badge tier-{tier}">
-	<span class="rating-value">{value}</span>
+	<span class="rating-value">{value ?? '—'}</span>
 	<span class="rating-label">Rating</span>
 </div>
 

@@ -13,19 +13,52 @@ export interface Sticker {
 	tier: StickerTier;
 	rareVariant: boolean;
 	firstCollectedAt: string; // ISO
+	/** The exact season this pick was drawn from — decade above buckets the
+	 *  album by era, this is for the detail view ("2007", not just "2000s").
+	 *  Null only for stickers collected before this field existed — never
+	 *  null for anything built by buildStickersForPick today. */
+	sourceYear: number | null;
+	/** Driver: their real nationality. Team: the constructor's base country. */
+	nationality: string;
+	/** The exact 1-99 rating this pick had, not just its tier bucket. Null
+	 *  only for pre-existing stickers collected before this field existed. */
+	rating: number | null;
+	/** Real standings that one season — wins/points/position, whichever
+	 *  entity (driver or team) this sticker is for. Jolpica's standings
+	 *  endpoints don't carry pole positions, so that's not tracked here.
+	 *  Null only for pre-existing stickers collected before these fields
+	 *  existed — genuinely unrecoverable, so left unknown rather than faked. */
+	seasonWins: number | null;
+	seasonPoints: number | null;
+	seasonPosition: number | null;
 }
 
 /** Duck-typed subset of GridSlot — mirrors format.ts's NamedDriver/NamedCar pattern. */
 export interface StickerPick {
-	driver: { driverId: string; sourceYear: number };
-	car: { constructorId: string; name: string; sourceYear: number };
+	driver: {
+		driverId: string;
+		sourceYear: number;
+		nationality: string;
+		seasonWins: number;
+		seasonPoints: number;
+		seasonPosition: number;
+	};
+	car: {
+		constructorId: string;
+		name: string;
+		sourceYear: number;
+		nationality: string;
+		seasonWins: number;
+		seasonPoints: number;
+		seasonPosition: number;
+	};
 	driverRating: number;
 	carRating: number;
 	isHypothetical: boolean;
 	isSharedCar: boolean;
 	driverLabel: string;
 	/**
-	 * False for Mode 2 "Frankenstein Car" picks (engine + chassis drawn from
+	 * False for Mode 2 "Garage Build" picks (engine + chassis drawn from
 	 * independent, possibly unrelated teams) — there's no real, collectible
 	 * team behind the build, so no team sticker is awarded for those picks.
 	 */
@@ -64,7 +97,13 @@ export function buildStickersForPick(pick: StickerPick, now: string): Sticker[] 
 		decade: decadeOf(pick.driver.sourceYear),
 		tier: ratingTier(pick.driverRating),
 		rareVariant: rare,
-		firstCollectedAt: now
+		firstCollectedAt: now,
+		sourceYear: pick.driver.sourceYear,
+		nationality: pick.driver.nationality,
+		rating: pick.driverRating,
+		seasonWins: pick.driver.seasonWins,
+		seasonPoints: pick.driver.seasonPoints,
+		seasonPosition: pick.driver.seasonPosition
 	};
 
 	if (!pick.hasRealTeam) return [driverSticker];
@@ -76,7 +115,13 @@ export function buildStickersForPick(pick: StickerPick, now: string): Sticker[] 
 		decade: decadeOf(pick.car.sourceYear),
 		tier: ratingTier(pick.carRating),
 		rareVariant: rare,
-		firstCollectedAt: now
+		firstCollectedAt: now,
+		sourceYear: pick.car.sourceYear,
+		nationality: pick.car.nationality,
+		rating: pick.carRating,
+		seasonWins: pick.car.seasonWins,
+		seasonPoints: pick.car.seasonPoints,
+		seasonPosition: pick.car.seasonPosition
 	};
 
 	return [driverSticker, teamSticker];

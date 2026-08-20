@@ -6,7 +6,7 @@
 	import { BUDGET_CAP_TOTAL_BUDGET } from '$lib/ratingEngine/rerollCostCurve';
 	import LoadingOverlay from '$lib/components/LoadingOverlay.svelte';
 	import PixelArt from '$lib/components/PixelArt.svelte';
-	import { DUEL_PALETTE, DUEL_ROWS, FRANKENSTEIN_PALETTE, FRANKENSTEIN_ROWS } from '$lib/pixelArt';
+	import { DUEL_PALETTE, DUEL_ROWS, GARAGE_BUILD_PALETTE, GARAGE_BUILD_ROWS } from '$lib/pixelArt';
 
 	const modeOptions = [
 		{
@@ -21,8 +21,8 @@
 			mode: 2 as const,
 			title: MODE_NAMES[2],
 			desc: '1 driver + a car built from a mismatched engine and chassis.',
-			icon: FRANKENSTEIN_ROWS,
-			palette: FRANKENSTEIN_PALETTE,
+			icon: GARAGE_BUILD_ROWS,
+			palette: GARAGE_BUILD_PALETTE,
 			iconCell: 3.2
 		}
 	];
@@ -64,7 +64,7 @@
 <main>
 	<h1>Grid Rivals</h1>
 	<p class="subtitle">
-		Create a link and send it to up to 2 friends. Everyone drafts blind into one shared 10-car grid,
+		Create a link and send it to up to 2 friends. Everyone drafts blind into one shared 20-car grid,
 		then races the same single mini-season together — 1 attempt each, see who comes out on top.
 	</p>
 

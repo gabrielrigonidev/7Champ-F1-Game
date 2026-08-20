@@ -33,9 +33,9 @@ export interface RerollParams {
 	fixedEngine?: CarComponentRef;
 	/** Mode 2, component !== 'chassis': the chassis to keep fixed. */
 	fixedChassis?: CarComponentRef;
-	/** Budget Cap only, component === 'engine' | 'chassis': ceiling for the
-	 * redrawn component, computed client-side from the player's own
-	 * remaining budget (see rerollMode2Engine/rerollMode2Chassis). */
+	/** Budget Cap only: ceiling for the redrawn item (driver, or mode 2's
+	 * engine/chassis), computed client-side from the player's own remaining
+	 * budget plus a refund of whatever's being replaced. */
 	maxCost?: number;
 }
 
@@ -52,7 +52,15 @@ export async function rerollSlot(
 		}
 		const sharedCarBundle = await getSeasonBundle(kv, params.sharedCar.sourceYear, ctx);
 		const sharedCar = findConstructor(sharedCarBundle, params.sharedCar.constructorId);
-		return buildMode1PlayerSlot(params.slotIndex, kv, memo, sharedCarBundle, sharedCar, ctx);
+		return buildMode1PlayerSlot(
+			params.slotIndex,
+			kv,
+			memo,
+			sharedCarBundle,
+			sharedCar,
+			ctx,
+			params.maxCost
+		);
 	}
 
 	switch (params.component) {
@@ -66,7 +74,8 @@ export async function rerollSlot(
 				memo,
 				params.fixedEngine,
 				params.fixedChassis,
-				ctx
+				ctx,
+				params.maxCost
 			);
 		}
 		case 'engine': {

@@ -29,19 +29,47 @@ export const HELMET_PALETTE: Record<string, string> = {
 	V: '#111116'
 };
 
-// Two helmets facing each other (the second is the first mirrored) — the
-// mode-select icon for "Skill Duel" needs to read as a head-to-head
-// comparison, not just "a driver" (that's what the single helmet already
-// means everywhere else in the UI).
-function reverseRow(row: string): string {
-	return row.split('').reverse().join('');
+// Two overlapping helmets — a back one (muted, receding) and a front one
+// (full color, offset down-right on top of it) — for the "Skill Duel"
+// mode-select icon. An earlier version placed two full-width helmets side
+// by side, but that made a 31x13 banner shape that read as an odd stretched
+// stripe next to the squarer icons (trophy, flag) it sits alongside; this
+// diagonal-stack composition stays close to square (21x18) while still
+// reading clearly as "two drivers, head to head".
+const DUEL_OFFSET_X = 7;
+const DUEL_OFFSET_Y = 5;
+
+function buildDuelRows(): string[] {
+	const width = HELMET_ROWS[0].length + DUEL_OFFSET_X;
+	const height = HELMET_ROWS.length + DUEL_OFFSET_Y;
+	const grid: string[][] = Array.from({ length: height }, () =>
+		Array.from({ length: width }, () => '.')
+	);
+
+	HELMET_ROWS.forEach((row, y) => {
+		row.split('').forEach((ch, x) => {
+			if (ch !== '.') grid[y][x] = 'B';
+		});
+	});
+
+	HELMET_ROWS.forEach((row, y) => {
+		row.split('').forEach((ch, x) => {
+			if (ch !== '.') grid[y + DUEL_OFFSET_Y][x + DUEL_OFFSET_X] = ch;
+		});
+	});
+
+	return grid.map((row) => row.join(''));
 }
 
-export const DUEL_ROWS = HELMET_ROWS.map((row) => `${row}...${reverseRow(row)}`);
-export const DUEL_PALETTE = HELMET_PALETTE;
+export const DUEL_ROWS = buildDuelRows();
+export const DUEL_PALETTE: Record<string, string> = {
+	H: '#e10600',
+	V: '#111116',
+	B: '#5a5a66'
+};
 
 // A hex nut/bolt — two of them, side by side, standing in for "two mismatched
-// parts bolted together" (the mode-select icon for "Frankenstein Car"; a
+// parts bolted together" (the mode-select icon for "Garage Build"; a
 // trophy read as a generic "prize" and said nothing about the mode itself).
 const BOLT_ROWS = [
 	'..HHHHHH..',
@@ -57,8 +85,8 @@ const BOLT_ROWS = [
 	'..HHHHHH..'
 ];
 
-export const FRANKENSTEIN_ROWS = BOLT_ROWS.map((row) => `${row}..${row}`);
-export const FRANKENSTEIN_PALETTE: Record<string, string> = {
+export const GARAGE_BUILD_ROWS = BOLT_ROWS.map((row) => `${row}..${row}`);
+export const GARAGE_BUILD_PALETTE: Record<string, string> = {
 	H: '#e10600',
 	V: '#111116'
 };
@@ -160,7 +188,7 @@ function buildF1CarRows(): string[] {
 
 export const CAR_ROWS = buildF1CarRows();
 
-// Same silhouette as CAR_ROWS, but split into the 3 parts a Frankenstein Car
+// Same silhouette as CAR_ROWS, but split into the 3 parts a Garage Build
 // draft actually assembles (cockpit → driver, rear floor + rear wing →
 // engine, forward tub/nose + front wing → chassis) instead of one uniform
 // body color. The draft screen recolors each region from grey ("not
@@ -184,6 +212,48 @@ function buildGarageCarRows(): string[] {
 }
 
 export const GARAGE_CAR_ROWS = buildGarageCarRows();
+
+// A steering wheel (ring + cross spokes + center hub) — the Sticker Album's
+// driver-sticker icon. Deliberately not the helmet (HELMET_ROWS is already
+// spoken for elsewhere: the "every era" pitch point and the Skill Duel
+// mode-select badge), so a collected driver sticker reads as its own thing.
+function buildWheelRows(): string[] {
+	const size = 15;
+	const center = 7;
+	const grid = blankGrid(size, size);
+	fillCircle(grid, center, center, 7, 'W'); // rim
+	fillCircle(grid, center, center, 5, '.'); // hollow the rim into a ring
+	fillRect(grid, 6, 1, 8, 13, 'W'); // vertical spoke, rim to rim
+	fillRect(grid, 1, 6, 13, 8, 'W'); // horizontal spoke, rim to rim
+	fillCircle(grid, center, center, 2, 'H'); // center hub badge, on top
+	return grid.map((row) => row.join(''));
+}
+
+export const WHEEL_ROWS = buildWheelRows();
+export const WHEEL_PALETTE: Record<string, string> = {
+	W: '#1c1c24',
+	H: '#e10600'
+};
+
+// A blocky "?" glyph — the Sticker Album's not-yet-discovered teaser cards.
+// Muted on purpose (unlike every other icon here, which is brand-colored):
+// this represents the unknown, not something collected.
+const QUESTION_ROWS = [
+	'.QQQQQ.',
+	'Q.....Q',
+	'......Q',
+	'.....Q.',
+	'....Q..',
+	'...Q...',
+	'...Q...',
+	'.......',
+	'...Q...'
+];
+
+export const QUESTION_MARK_ROWS = QUESTION_ROWS;
+export const QUESTION_MARK_PALETTE: Record<string, string> = {
+	Q: '#5a5a66'
+};
 
 // Locked (not-yet-drafted) regions share one dim "unpainted panel" grey;
 // each part switches to this color the instant its pick is revealed.

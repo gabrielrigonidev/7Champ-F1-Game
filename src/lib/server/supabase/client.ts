@@ -1,6 +1,6 @@
 import type { WaitUntil } from '../cache/kv';
 import { fillRemainingSlots } from '../pool/draftPool';
-import type { GridSlot } from '../pool/types';
+import { GRID_SIZE, type GridSlot } from '../pool/types';
 import type { SupabaseConfig } from '../platform';
 
 // Plain PostgREST calls rather than the @supabase/supabase-js SDK — this is
@@ -167,13 +167,14 @@ export async function submitPlayerPicks(
 export type LockOutcome = { locked: false } | { locked: true; finalGrid: GridSlot[] };
 
 /**
- * Renumbers each done player's own picks into the shared 10-slot grid (in
- * join order), fills whatever's left with real historical pairings via
- * fillRemainingSlots() (same logic solo mode uses for its AI opponents),
- * and persists the result — once, atomically, via a conditional update
- * (`locked_at=is.null`) so two players finishing at the same instant can't
- * both "win" the lock and produce two different grids. The loser of that
- * race just re-fetches and returns whatever the winner persisted.
+ * Renumbers each done player's own picks into the shared GRID_SIZE-slot grid
+ * (in join order), fills whatever's left with real historical pairings via
+ * fillRemainingSlots() (same logic solo mode uses for its AI opponents,
+ * including never duplicating a team already on the grid), and persists the
+ * result — once, atomically, via a conditional update (`locked_at=is.null`)
+ * so two players finishing at the same instant can't both "win" the lock and
+ * produce two different grids. The loser of that race just re-fetches and
+ * returns whatever the winner persisted.
  */
 export async function tryLockChallenge(
 	config: SupabaseConfig,
@@ -199,7 +200,7 @@ export async function tryLockChallenge(
 			usedSlots.push({ ...pick, slotIndex: usedSlots.length, ownerName: player.player_name });
 		}
 	}
-	const fillers = await fillRemainingSlots(kv, usedSlots.length, 10 - usedSlots.length, ctx);
+	const fillers = await fillRemainingSlots(kv, usedSlots, GRID_SIZE - usedSlots.length, ctx);
 	const finalGrid = [...usedSlots, ...fillers];
 
 	const claim = await restFetch<ChallengeRow[]>(

@@ -3,20 +3,26 @@
 	import {
 		CAR_PALETTE,
 		CAR_ROWS,
-		HELMET_PALETTE,
-		HELMET_ROWS,
 		STAR_PALETTE,
-		STAR_ROWS
+		STAR_ROWS,
+		WHEEL_PALETTE,
+		WHEEL_ROWS
 	} from '$lib/pixelArt';
 	import type { Sticker } from '$lib/album/stickers';
 
 	interface Props {
 		sticker: Sticker;
+		onOpen: (sticker: Sticker) => void;
 	}
-	let { sticker }: Props = $props();
+	let { sticker, onOpen }: Props = $props();
 </script>
 
-<div class="sticker-card tier-{sticker.tier}" class:rare={sticker.rareVariant}>
+<button
+	type="button"
+	class="sticker-card tier-{sticker.tier}"
+	class:rare={sticker.rareVariant}
+	onclick={() => onOpen(sticker)}
+>
 	{#if sticker.rareVariant}
 		<span class="rare-badge">
 			<PixelArt rows={STAR_ROWS} palette={STAR_PALETTE} cell={1} label="Rare" />
@@ -24,14 +30,14 @@
 	{/if}
 	<div class="icon">
 		{#if sticker.kind === 'driver'}
-			<PixelArt rows={HELMET_ROWS} palette={HELMET_PALETTE} cell={2} label="" />
+			<PixelArt rows={WHEEL_ROWS} palette={WHEEL_PALETTE} cell={2} label="" />
 		{:else}
 			<PixelArt rows={CAR_ROWS} palette={CAR_PALETTE} cell={1.3} label="" />
 		{/if}
 	</div>
 	<strong class="label">{sticker.label}</strong>
 	<span class="decade">{sticker.decade}s</span>
-</div>
+</button>
 
 <style>
 	.sticker-card {
@@ -46,6 +52,16 @@
 		border: 2px solid var(--border);
 		background: var(--bg-elevated-2);
 		text-align: center;
+		font: inherit;
+		color: var(--text);
+		cursor: pointer;
+		transition:
+			border-color 0.15s ease,
+			transform 0.15s ease;
+	}
+
+	.sticker-card:hover {
+		transform: translateY(-2px);
 	}
 
 	.icon {

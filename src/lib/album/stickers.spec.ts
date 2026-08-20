@@ -9,8 +9,23 @@ import {
 
 function pick(overrides: Partial<StickerPick> = {}): StickerPick {
 	return {
-		driver: { driverId: 'senna', sourceYear: 1990 },
-		car: { constructorId: 'mclaren', name: 'McLaren', sourceYear: 1990 },
+		driver: {
+			driverId: 'senna',
+			sourceYear: 1990,
+			nationality: 'Brazilian',
+			seasonWins: 6,
+			seasonPoints: 78,
+			seasonPosition: 2
+		},
+		car: {
+			constructorId: 'mclaren',
+			name: 'McLaren',
+			sourceYear: 1990,
+			nationality: 'British',
+			seasonWins: 6,
+			seasonPoints: 121,
+			seasonPosition: 1
+		},
 		driverRating: 95,
 		carRating: 60,
 		isHypothetical: false,
@@ -70,8 +85,23 @@ describe('buildStickersForPick', () => {
 		const [driverSticker, teamSticker] = buildStickersForPick(
 			pick({
 				isHypothetical: true,
-				driver: { driverId: 'senna', sourceYear: 1990 },
-				car: { constructorId: 'redbull', name: 'Red Bull', sourceYear: 2023 }
+				driver: {
+					driverId: 'senna',
+					sourceYear: 1990,
+					nationality: 'Brazilian',
+					seasonWins: 6,
+					seasonPoints: 78,
+					seasonPosition: 2
+				},
+				car: {
+					constructorId: 'redbull',
+					name: 'Red Bull',
+					sourceYear: 2023,
+					nationality: 'Austrian',
+					seasonWins: 21,
+					seasonPoints: 860,
+					seasonPosition: 1
+				}
 			}),
 			'2026-01-01T00:00:00.000Z'
 		);
@@ -83,15 +113,30 @@ describe('buildStickersForPick', () => {
 		const [driverSticker] = buildStickersForPick(
 			pick({
 				isHypothetical: true,
-				driver: { driverId: 'senna', sourceYear: 1990 },
-				car: { constructorId: 'mclaren', name: 'McLaren', sourceYear: 1992 }
+				driver: {
+					driverId: 'senna',
+					sourceYear: 1990,
+					nationality: 'Brazilian',
+					seasonWins: 6,
+					seasonPoints: 78,
+					seasonPosition: 2
+				},
+				car: {
+					constructorId: 'mclaren',
+					name: 'McLaren',
+					sourceYear: 1992,
+					nationality: 'British',
+					seasonWins: 1,
+					seasonPoints: 99,
+					seasonPosition: 2
+				}
 			}),
 			'2026-01-01T00:00:00.000Z'
 		);
 		expect(driverSticker.rareVariant).toBe(false);
 	});
 
-	it('only builds a driver sticker for a Frankenstein Car pick (no real team)', () => {
+	it('only builds a driver sticker for a Garage Build pick (no real team)', () => {
 		const stickers = buildStickersForPick(pick({ hasRealTeam: false }), '2026-01-01T00:00:00.000Z');
 		expect(stickers).toHaveLength(1);
 		expect(stickers[0].kind).toBe('driver');

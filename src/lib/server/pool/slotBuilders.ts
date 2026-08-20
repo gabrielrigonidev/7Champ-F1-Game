@@ -40,6 +40,29 @@ export function sampleAffordableConstructor(
 	return cheapest as AffordableConstructorPick;
 }
 
+interface AffordableDriverPick {
+	driver: DriverSeasonStats;
+	rating: number;
+	cost: number;
+}
+
+/** Same shape as sampleAffordableConstructor above, for driver draws. */
+export function sampleAffordableDriver(
+	bundle: SeasonBundle,
+	maxCost: number
+): AffordableDriverPick {
+	let cheapest: AffordableDriverPick | null = null;
+	for (let attempt = 0; attempt < MAX_AFFORDABLE_ATTEMPTS; attempt++) {
+		const driver = sampleDriver(bundle);
+		const rating = driverRating({ driver, seasonDrivers: bundle.drivers });
+		const cost = costFromRating(rating);
+		if (cost <= maxCost) return { driver, rating, cost };
+		if (!cheapest || cost < cheapest.cost) cheapest = { driver, rating, cost };
+	}
+	// Every bundle has at least one driver, so cheapest is always set here.
+	return cheapest as AffordableDriverPick;
+}
+
 export interface DriverRef {
 	driverId: string;
 	sourceYear: number;
@@ -57,12 +80,23 @@ function toSlotDriver(driver: DriverSeasonStats, sourceYear: number): GridSlotDr
 		givenName: driver.givenName,
 		familyName: driver.familyName,
 		nationality: driver.nationality,
-		sourceYear
+		sourceYear,
+		seasonWins: driver.wins,
+		seasonPoints: driver.points,
+		seasonPosition: driver.position
 	};
 }
 
 function toSlotCar(constructor: ConstructorSeasonStats, sourceYear: number): GridSlotCar {
-	return { constructorId: constructor.constructorId, name: constructor.name, sourceYear };
+	return {
+		constructorId: constructor.constructorId,
+		name: constructor.name,
+		sourceYear,
+		nationality: constructor.nationality,
+		seasonWins: constructor.wins,
+		seasonPoints: constructor.points,
+		seasonPosition: constructor.position
+	};
 }
 
 /** Filler: always the driver's real historical team+year pairing (spec §4). */
@@ -89,6 +123,33 @@ export function buildFillerSlot(slotIndex: number, bundle: SeasonBundle): GridSl
 	};
 }
 
+// Never generate the same real team twice on one grid: mirrors
+// sampleAffordableConstructor's retry-with-graceful-fallback shape above —
+// try fresh (year, driver) draws until one lands on an unused constructor,
+// accept the last draw if every attempt collides rather than dead-ending
+// the draft (only ~25 teams need to be unique among 200+ real constructor
+// identities across F1 history, so exhausting every attempt is exceedingly
+// unlikely in practice).
+const MAX_UNIQUE_FILLER_ATTEMPTS = 20;
+
+export async function buildUniqueFillerSlot(
+	kv: KVNamespace,
+	memo: SeasonBundleMemo,
+	ctx: WaitUntil | undefined,
+	slotIndex: number,
+	usedConstructorIds: Set<string>
+): Promise<GridSlot> {
+	let slot: GridSlot | undefined;
+	for (let attempt = 0; attempt < MAX_UNIQUE_FILLER_ATTEMPTS; attempt++) {
+		const bundle = await fetchNonEmptyBundle(kv, memo, ctx);
+		slot = buildFillerSlot(slotIndex, bundle);
+		if (!usedConstructorIds.has(slot.car.constructorId)) break;
+	}
+	// The loop always runs at least once, so slot is always set here.
+	usedConstructorIds.add(slot!.car.constructorId);
+	return slot!;
+}
+
 export interface Mode1DriverDraw {
 	driver: DriverSeasonStats;
 	driverBundle: SeasonBundle;
@@ -101,16 +162,29 @@ export interface Mode1DriverDraw {
 
 /** Mode 1, first half: draws just the driver + their own rating/cost, with
  * no car involved yet. Split out from assembly so Budget Cap can draw both
- * drivers before deciding the (budget-constrained) shared car. */
+ * drivers before deciding the (budget-constrained) shared car. `maxCost`
+ * (Budget Cap only): every draw after the very first one in a match must fit
+ * whatever's left of the $140M total — the first driver is always
+ * unconstrained (nothing spent yet), but the second driver, and any driver
+ * redrawn by a reroll, pass this through. */
 export async function drawMode1Driver(
 	kv: KVNamespace,
 	memo: SeasonBundleMemo,
-	ctx?: WaitUntil
+	ctx?: WaitUntil,
+	maxCost?: number
 ): Promise<Mode1DriverDraw> {
 	const driverBundle = await fetchNonEmptyBundle(kv, memo, ctx);
-	const driver = sampleDriver(driverBundle);
+	let driver: DriverSeasonStats;
+	let dRating: number;
+	if (maxCost !== undefined) {
+		const picked = sampleAffordableDriver(driverBundle, maxCost);
+		driver = picked.driver;
+		dRating = picked.rating;
+	} else {
+		driver = sampleDriver(driverBundle);
+		dRating = driverRating({ driver, seasonDrivers: driverBundle.drivers });
+	}
 	const driverOwnConstructor = findConstructor(driverBundle, driver.constructorId);
-	const dRating = driverRating({ driver, seasonDrivers: driverBundle.drivers });
 	const ownCarRating = carRating({
 		constructor: driverOwnConstructor,
 		seasonConstructors: driverBundle.constructors
@@ -163,14 +237,15 @@ export async function buildMode1PlayerSlot(
 	memo: SeasonBundleMemo,
 	sharedCarBundle: SeasonBundle,
 	sharedCar: ConstructorSeasonStats,
-	ctx?: WaitUntil
+	ctx?: WaitUntil,
+	maxCost?: number
 ): Promise<GridSlot> {
-	const drawn = await drawMode1Driver(kv, memo, ctx);
+	const drawn = await drawMode1Driver(kv, memo, ctx, maxCost);
 	return assembleMode1Slot(slotIndex, drawn, sharedCar, sharedCarBundle);
 }
 
 // ---------------------------------------------------------------------------
-// Mode 2: "Frankenstein Car" — driver + an engine (Power) and a chassis
+// Mode 2: "Garage Build" — driver + an engine (Power) and a chassis
 // (Handling) drawn independently, blended 50/50 into FinalCarRating. No
 // penalty for an anachronistic engine/chassis pairing (that's the point of
 // the mode) — `extremeMismatch` just drives a cosmetic badge.
@@ -265,9 +340,16 @@ function assembleMode2Slot(
 		// No single real team built this car — a synthetic, stable-per-slot
 		// identity keeps Constructors' standings/display working without
 		// pretending it's a real, collectible constructor.
-		constructorId: 'frankenstein:player',
+		constructorId: 'garage-build:player',
 		name: 'Your Team',
 		sourceYear: chassis.sourceYear,
+		// Not a real team — no nationality or season standings to report (no
+		// team sticker is ever built for a Garage Build pick, see
+		// StickerPick.hasRealTeam).
+		nationality: '',
+		seasonWins: 0,
+		seasonPoints: 0,
+		seasonPosition: 0,
 		engine,
 		chassis
 	};
@@ -328,19 +410,31 @@ export async function buildMode2PlayerSlot(
 	);
 }
 
-/** Mode 2 reroll: redraws only the driver, keeping the existing engine/chassis. */
+/** Mode 2 reroll: redraws only the driver, keeping the existing engine/chassis.
+ * `maxCost` (Budget Cap only): computed client-side, same reasoning as the
+ * engine/chassis rerolls below — the driver isn't the first pick anymore
+ * once a reroll happens, so it's just as budget-constrained as they are. */
 export async function rerollMode2Driver(
 	slotIndex: number,
 	kv: KVNamespace,
 	memo: SeasonBundleMemo,
 	fixedEngine: CarComponentRef,
 	fixedChassis: CarComponentRef,
-	ctx?: WaitUntil
+	ctx?: WaitUntil,
+	maxCost?: number
 ): Promise<GridSlot> {
 	const driverBundle = await fetchNonEmptyBundle(kv, memo, ctx);
-	const driverStats = sampleDriver(driverBundle);
+	let driverStats: DriverSeasonStats;
+	let dRating: number;
+	if (maxCost !== undefined) {
+		const picked = sampleAffordableDriver(driverBundle, maxCost);
+		driverStats = picked.driver;
+		dRating = picked.rating;
+	} else {
+		driverStats = sampleDriver(driverBundle);
+		dRating = driverRating({ driver: driverStats, seasonDrivers: driverBundle.drivers });
+	}
 	const driverOwnConstructor = findConstructor(driverBundle, driverStats.constructorId);
-	const dRating = driverRating({ driver: driverStats, seasonDrivers: driverBundle.drivers });
 	const ownCarRating = carRating({
 		constructor: driverOwnConstructor,
 		seasonConstructors: driverBundle.constructors

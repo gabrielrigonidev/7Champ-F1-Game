@@ -15,6 +15,8 @@
 	import NationalityFlag from '$lib/components/NationalityFlag.svelte';
 	import EngineChassisDiagram from '$lib/components/EngineChassisDiagram.svelte';
 	import ExtremeMismatchBadge from '$lib/components/ExtremeMismatchBadge.svelte';
+	import LoginNudge from '$lib/components/LoginNudge.svelte';
+	import { matchHistoryState } from '$lib/state/matchHistoryState.svelte';
 	import {
 		CARD_BACK_PALETTE,
 		CARD_BACK_ROWS,
@@ -62,6 +64,18 @@
 	function formatBudget(value: number) {
 		return matchState.budgetCapEnabled ? `$${value}M` : `${value}`;
 	}
+
+	// Drives the budget meter bar's fill/color and the contextual nudge copy
+	// below it — makes the weight of each pick legible at a glance instead of
+	// only readable from the raw "$X / $140M" number.
+	const budgetPercent = $derived(
+		matchState.startingBudgetForMatch > 0
+			? Math.max(0, Math.min(1, matchState.budgetRemaining / matchState.startingBudgetForMatch))
+			: 0
+	);
+	const budgetSeverity = $derived(
+		budgetPercent <= 0.15 ? 'critical' : budgetPercent <= 0.4 ? 'tight' : 'ok'
+	);
 
 	function lockInOrSubmit() {
 		if (matchState.challengeId) {
@@ -217,7 +231,12 @@
 				{#if matchState.budgetCapEnabled}
 					<span class="pill budget-cap-pill">Budget Cap</span>
 					<span
-						>Budget <strong class="budget-value">{formatBudget(matchState.budgetRemaining)}</strong>
+						>Budget
+						{#key matchState.budgetRemaining}
+							<strong class="budget-value" in:fly={{ y: -6, duration: 180 }}>
+								{formatBudget(matchState.budgetRemaining)}
+							</strong>
+						{/key}
 						/
 						{formatBudget(matchState.startingBudgetForMatch)}</span
 					>
@@ -227,6 +246,28 @@
 					<span>Next reroll costs {formatBudget(matchState.nextRerollCost)}</span>
 				{/if}
 			</div>
+
+			{#if matchState.budgetCapEnabled}
+				<div
+					class="budget-meter"
+					class:budget-meter-tight={budgetSeverity === 'tight'}
+					class:budget-meter-critical={budgetSeverity === 'critical'}
+					role="progressbar"
+					aria-label="Budget remaining"
+					aria-valuenow={Math.round(budgetPercent * 100)}
+					aria-valuemin="0"
+					aria-valuemax="100"
+				>
+					<div class="budget-meter-fill" style="width: {budgetPercent * 100}%"></div>
+				</div>
+				{#if budgetSeverity === 'critical'}
+					<p class="budget-warning budget-warning-critical">
+						Cash is tight — choose your next pick carefully.
+					</p>
+				{:else if budgetSeverity === 'tight'}
+					<p class="budget-warning">Budget's getting tight — spend wisely from here.</p>
+				{/if}
+			{/if}
 
 			{#if matchState.errorMessage}
 				<p class="error">{matchState.errorMessage}</p>
@@ -603,6 +644,14 @@
 				</div>
 			{/if}
 
+			{#if matchHistoryState.entries.length === 1}
+				<LoginNudge
+					storageKey="loginNudgeFirstMatch"
+					message="Sign in to save your Match History, Sticker Album, and achievements to your account."
+					redirectTo={resolve('/history')}
+				/>
+			{/if}
+
 			<div class="post-season-ctas">
 				<a class="btn" href={resolve('/')}>Draw New Grid</a>
 				<a class="btn btn-secondary" href={resolve('/album')}>
@@ -780,6 +829,57 @@
 				0 0 0 1px var(--accent),
 				0 0 20px color-mix(in srgb, var(--accent) 55%, transparent);
 		}
+	}
+
+	/* Visual weight of the remaining budget — green while there's plenty of
+	   room, sliding to yellow then a flashing red as it runs out, so spending
+	   too much on early picks reads as a real, felt mistake instead of just a
+	   smaller number in a corner. */
+	.budget-meter {
+		height: 0.5rem;
+		border-radius: 999px;
+		background: var(--bg-elevated-2);
+		border: 1px solid var(--border);
+		overflow: hidden;
+		margin: -0.6rem 0 0.75rem;
+	}
+
+	.budget-meter-fill {
+		height: 100%;
+		background: var(--success);
+		transition:
+			width 0.35s ease,
+			background-color 0.35s ease;
+	}
+
+	.budget-meter-tight .budget-meter-fill {
+		background: var(--warning);
+	}
+
+	.budget-meter-critical .budget-meter-fill {
+		background: var(--accent);
+		animation: budget-meter-flash 1.1s ease-in-out infinite;
+	}
+
+	@keyframes budget-meter-flash {
+		0%,
+		100% {
+			opacity: 1;
+		}
+		50% {
+			opacity: 0.5;
+		}
+	}
+
+	.budget-warning {
+		margin: -0.35rem 0 1.25rem;
+		font-size: 0.82rem;
+		font-weight: 700;
+		color: var(--warning);
+	}
+
+	.budget-warning-critical {
+		color: var(--accent-hover);
 	}
 
 	table {

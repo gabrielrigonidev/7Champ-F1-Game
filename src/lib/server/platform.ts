@@ -28,3 +28,21 @@ export function requireSupabase(platform: App.Platform | undefined): SupabaseCon
 	// every request.
 	return { url: url.replace(/\/+$/, ''), serviceRoleKey };
 }
+
+export interface SupabasePublicConfig {
+	url: string;
+	anonKey: string;
+}
+
+/** Non-throwing counterpart to requireSupabase(): unlike Grid Rivals (which
+ * needs Supabase to function at all), auth must never break Mode 1/2 just
+ * because auth config is missing — degrade to "no session available"
+ * (locals.user stays null) instead of a site-wide 503. */
+export function getSupabasePublicConfig(
+	platform: App.Platform | undefined
+): SupabasePublicConfig | null {
+	const url = platform?.env.SUPABASE_URL;
+	const anonKey = platform?.env.SUPABASE_ANON_KEY;
+	if (!url || !anonKey) return null;
+	return { url: url.replace(/\/+$/, ''), anonKey };
+}

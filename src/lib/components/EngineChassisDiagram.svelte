@@ -47,7 +47,7 @@
 			rows={GARAGE_CAR_ROWS}
 			palette={garagePalette}
 			cell={9}
-			label="Your Frankenstein car, under construction"
+			label="Your Garage Build car, under construction"
 		/>
 	</div>
 

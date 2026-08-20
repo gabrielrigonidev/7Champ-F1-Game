@@ -1,0 +1,13 @@
+# Copy this file to .dev.vars and fill in real values — .dev.vars is
+# gitignored, never commit real values. Wrangler loads it automatically for
+# `npm run dev` / `wrangler dev`, populating platform.env locally the same
+# way deployed Workers get these from secrets.
+#
+# SUPABASE_URL / SUPABASE_ANON_KEY: Supabase dashboard (dev/test project) →
+# Settings → API → Project URL / anon public key.
+SUPABASE_URL=
+SUPABASE_ANON_KEY=
+
+# Supabase dashboard (dev/test project) → Settings → API → service_role
+# secret key. Never used client-side — only src/lib/server/* reads this.
+SUPABASE_SERVICE_ROLE_KEY=

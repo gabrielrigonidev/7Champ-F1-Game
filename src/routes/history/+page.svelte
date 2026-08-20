@@ -3,16 +3,30 @@
 	import { resolve } from '$app/paths';
 	import {
 		matchHistoryState,
-		SEVEN_CHAMP_TARGET,
 		type AlbumEntry,
 		type AlbumPick
 	} from '$lib/state/matchHistoryState.svelte';
+	import { ACHIEVEMENTS, type AchievementRarity } from '$lib/album/achievements';
 	import { buildHistoryShareText } from '$lib/album/historyShare';
 	import { MODE_NAMES } from '$lib/format';
 	import PixelArt from '$lib/components/PixelArt.svelte';
 	import NationalityFlag from '$lib/components/NationalityFlag.svelte';
 	import Tooltip from '$lib/components/Tooltip.svelte';
+	import LoginNudge from '$lib/components/LoginNudge.svelte';
+	import AchievementCard from '$lib/components/AchievementCard.svelte';
 	import { STAR_PALETTE, STAR_ROWS, TROPHY_PALETTE, TROPHY_ROWS } from '$lib/pixelArt';
+
+	const RARITY_ORDER: AchievementRarity[] = ['common', 'rare', 'legendary'];
+	const RARITY_LABEL: Record<AchievementRarity, string> = {
+		common: 'Common',
+		rare: 'Rare',
+		legendary: 'Legendary'
+	};
+	const unlockedCount = $derived(Object.keys(matchHistoryState.achievements.unlocked).length);
+
+	function achievementsInRarity(rarity: AchievementRarity) {
+		return ACHIEVEMENTS.filter((def) => def.rarity === rarity);
+	}
 
 	// Feature-detected the same way as the season-complete share card
 	// (src/routes/play/+page.svelte) — native share sheet when available,
@@ -58,17 +72,29 @@
 		<a class="btn" href={resolve('/')}>Play New Season</a>
 	</div>
 
-	<section class="achievement card">
-		<div class="icon-circle">
-			<PixelArt rows={TROPHY_ROWS} palette={TROPHY_PALETTE} cell={3} label="Trophy" />
-		</div>
-		<div>
-			<h2>SevenChamp {matchHistoryState.achievements.sevenChampUnlocked ? 'Unlocked!' : ''}</h2>
-			<p class="pill">
-				{Math.min(matchHistoryState.achievements.matchesWon, SEVEN_CHAMP_TARGET)} / {SEVEN_CHAMP_TARGET}
-				matches won
-			</p>
-		</div>
+	{#if matchHistoryState.entries.length > 0}
+		<LoginNudge
+			storageKey="loginNudgeHistory"
+			message="This history only lives on this device right now — sign in to save it to your account."
+			redirectTo={resolve('/history')}
+		/>
+	{/if}
+
+	<section class="achievements">
+		<h2>Achievements ({unlockedCount}/{ACHIEVEMENTS.length})</h2>
+		{#each RARITY_ORDER as rarity (rarity)}
+			<div class="rarity-group">
+				<h3>{RARITY_LABEL[rarity]}</h3>
+				<div class="achievement-grid">
+					{#each achievementsInRarity(rarity) as def (def.id)}
+						<AchievementCard
+							{def}
+							unlockedAt={matchHistoryState.achievements.unlocked[def.id] ?? null}
+						/>
+					{/each}
+				</div>
+			</div>
+		{/each}
 	</section>
 
 	<section>
@@ -167,15 +193,26 @@
 		font-size: 0.8rem;
 	}
 
-	.achievement {
-		display: flex;
-		align-items: center;
-		gap: 1rem;
-		margin: 1rem 0 1.5rem;
+	.achievements {
+		margin: 1rem 0 2rem;
 	}
 
-	.achievement h2 {
-		margin-bottom: 0.4rem;
+	.rarity-group {
+		margin-top: 1rem;
+	}
+
+	.rarity-group h3 {
+		margin-bottom: 0.6rem;
+		font-size: 0.85rem;
+		color: var(--text-dim);
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+	}
+
+	.achievement-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+		gap: 0.75rem;
 	}
 
 	.empty {

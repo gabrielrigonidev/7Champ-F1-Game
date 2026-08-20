@@ -6,8 +6,10 @@ function storageKey(name: string): string {
 }
 
 /**
- * No accounts in MVP (spec §4/§6) — album/achievement progress lives only in
- * the browser's localStorage. Guarded for SSR (localStorage doesn't exist on
+ * Album/achievement progress lives here first and always — logged-in play
+ * additionally mirrors it to Supabase (see matchHistoryState/stickerAlbumState's
+ * mergeFromRemote/write-through), but localStorage stays the source of truth
+ * and offline-safe fallback. Guarded for SSR (localStorage doesn't exist on
  * the server) and for quota/private-browsing failures, since persistence is
  * a nice-to-have, not something the core loop depends on.
  */
