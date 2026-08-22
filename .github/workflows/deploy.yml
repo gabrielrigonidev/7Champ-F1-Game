@@ -67,10 +67,20 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: deploy${{ github.ref_name == 'main' && ' --env production' || '' }}
+          # Drives --env uniformly for both the secret upload and the deploy
+          # command below — without it, "wrangler secret bulk" doesn't know
+          # which of the two environments in wrangler.jsonc to target.
+          environment: ${{ github.ref_name == 'main' && 'production' || '' }}
+          command: deploy
           secrets: |
             SUPABASE_URL
             SUPABASE_ANON_KEY
         env:
+          # cloudflare/wrangler-action's secret-bulk upload step doesn't
+          # reliably inherit the apiToken/accountId inputs as env vars for
+          # its own subprocess (known issue upstream) — setting them here
+          # too is the confirmed workaround.
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
