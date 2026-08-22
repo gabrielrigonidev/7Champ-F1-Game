@@ -43,6 +43,15 @@ describe('pointsForClassification', () => {
 		const result = pointsForClassification([{ slotIndex: 5, finishPosition: 8, dnf: true }]);
 		expect(result[5]).toBe(0);
 	});
+
+	it('awards zero points outside the top 10 — real F1 rule, matters once the grid is 20', () => {
+		const result = pointsForClassification([
+			{ slotIndex: 0, finishPosition: 11, dnf: false },
+			{ slotIndex: 1, finishPosition: 20, dnf: false }
+		]);
+		expect(result[0]).toBe(0);
+		expect(result[1]).toBe(0);
+	});
 });
 
 describe('applyRacePoints', () => {

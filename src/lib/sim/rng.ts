@@ -32,6 +32,20 @@ export function randomSeed(): number {
 	return Math.floor(Math.random() * 0xffffffff);
 }
 
+/**
+ * For Grid Rivals: same challenge+race -> same seed for every player, so
+ * everyone who drafted into the shared grid independently recomputes the
+ * exact same race (no server-authoritative sim run needed).
+ */
+export function seedFromChallenge(challengeSeed: number, raceIndex: number): number {
+	const str = `${challengeSeed}:${raceIndex}`;
+	let hash = 0;
+	for (let i = 0; i < str.length; i++) {
+		hash = (Math.imul(31, hash) + str.charCodeAt(i)) | 0;
+	}
+	return hash >>> 0;
+}
+
 export function rngInt(rng: Rng, maxExclusive: number): number {
 	return Math.floor(rng() * maxExclusive);
 }

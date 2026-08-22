@@ -2,7 +2,10 @@
 	import { resolve } from '$app/paths';
 	import { stickerAlbumState } from '$lib/state/stickerAlbumState.svelte';
 	import StickerCard from '$lib/components/StickerCard.svelte';
+	import StickerDetailModal from '$lib/components/StickerDetailModal.svelte';
 	import AlbumGrowlTutorial from '$lib/components/AlbumGrowlTutorial.svelte';
+	import PixelArt from '$lib/components/PixelArt.svelte';
+	import { QUESTION_MARK_PALETTE, QUESTION_MARK_ROWS } from '$lib/pixelArt';
 	import { stickerMilestoneProgress, type Sticker } from '$lib/album/stickers';
 
 	const allStickers = $derived(Object.values(stickerAlbumState.stickers));
@@ -16,6 +19,15 @@
 	function stickersInDecade(list: Sticker[], decade: number) {
 		return list.filter((s) => s.decade === decade).sort((a, b) => a.label.localeCompare(b.label));
 	}
+
+	// Purely a teaser, not a real "X remaining" count — the sticker universe
+	// has no static catalog (see stickerMilestoneProgress's comment), so
+	// there's nothing real to count down from. Just a nudge that more of F1
+	// history is still out there to pull.
+	const MYSTERY_TEASER_COUNT = 4;
+	const mysteryTeaserSlots = Array.from({ length: MYSTERY_TEASER_COUNT }, (_, i) => i);
+
+	let selectedSticker = $state<Sticker | null>(null);
 </script>
 
 <main>
@@ -48,16 +60,42 @@
 				<h2>{decade}s</h2>
 				<div class="sticker-grid">
 					{#each stickersInDecade(allStickers, decade) as sticker (sticker.kind + sticker.entityId)}
-						<StickerCard {sticker} />
+						<StickerCard {sticker} onOpen={(s) => (selectedSticker = s)} />
 					{/each}
 				</div>
 			</section>
 		{/each}
+
+		<section class="mystery-section">
+			<h2>???</h2>
+			<p class="mystery-caption">
+				Every driver and team across F1 history is still out there — keep drafting to find them.
+			</p>
+			<div class="sticker-grid">
+				{#each mysteryTeaserSlots as i (i)}
+					<div class="sticker-card mystery-card">
+						<div class="icon">
+							<PixelArt
+								rows={QUESTION_MARK_ROWS}
+								palette={QUESTION_MARK_PALETTE}
+								cell={2.4}
+								label=""
+							/>
+						</div>
+						<span class="label">???</span>
+					</div>
+				{/each}
+			</div>
+		</section>
 	{/if}
 </main>
 
 {#if showTutorial}
 	<AlbumGrowlTutorial onDone={() => stickerAlbumState.markTutorialSeen()} />
+{/if}
+
+{#if selectedSticker}
+	<StickerDetailModal sticker={selectedSticker} onClose={() => (selectedSticker = null)} />
 {/if}
 
 <style>
@@ -108,5 +146,37 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.75rem;
+	}
+
+	.mystery-caption {
+		margin: -0.35rem 0 0.75rem;
+		color: var(--text-dim);
+		font-size: 0.85rem;
+	}
+
+	.mystery-card {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 0.35rem;
+		width: 7rem;
+		padding: 0.75rem 0.5rem;
+		border-radius: var(--radius);
+		border: 2px dashed var(--border);
+		text-align: center;
+		opacity: 0.6;
+	}
+
+	.mystery-card .icon {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 2.5rem;
+	}
+
+	.mystery-card .label {
+		font-size: 0.8rem;
+		color: var(--text-dim);
 	}
 </style>

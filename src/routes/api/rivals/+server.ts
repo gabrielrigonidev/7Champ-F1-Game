@@ -22,7 +22,8 @@ function generateChallengeId(): string {
 	return crypto.randomUUID().replace(/-/g, '').slice(0, 10);
 }
 
-export const POST: RequestHandler = async ({ request, platform }) => {
+export const POST: RequestHandler = async ({ request, platform, locals }) => {
+	if (!locals.user) error(401, 'Sign in to create a Grid Rivals challenge');
 	const config = requireSupabase(platform);
 
 	const body = await request.json().catch(() => null);

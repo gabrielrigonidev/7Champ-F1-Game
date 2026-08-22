@@ -23,6 +23,7 @@ function entry(overrides: Partial<AlbumEntry> = {}): AlbumEntry {
 		bestConstructorPosition: 1,
 		rarityScore: 0,
 		rare: false,
+		budgetCapEnabled: false,
 		...overrides
 	};
 }

@@ -3,9 +3,10 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { MODE_NAMES } from '$lib/format';
-	import { BUDGET_CAP_STARTING_BUDGET, STARTING_BUDGET } from '$lib/ratingEngine/rerollCostCurve';
+	import { BUDGET_CAP_TOTAL_BUDGET } from '$lib/ratingEngine/rerollCostCurve';
+	import LoadingOverlay from '$lib/components/LoadingOverlay.svelte';
 	import PixelArt from '$lib/components/PixelArt.svelte';
-	import { DUEL_PALETTE, DUEL_ROWS, FRANKENSTEIN_PALETTE, FRANKENSTEIN_ROWS } from '$lib/pixelArt';
+	import { DUEL_PALETTE, DUEL_ROWS, GARAGE_BUILD_PALETTE, GARAGE_BUILD_ROWS } from '$lib/pixelArt';
 
 	const modeOptions = [
 		{
@@ -20,8 +21,8 @@
 			mode: 2 as const,
 			title: MODE_NAMES[2],
 			desc: '1 driver + a car built from a mismatched engine and chassis.',
-			icon: FRANKENSTEIN_ROWS,
-			palette: FRANKENSTEIN_PALETTE,
+			icon: GARAGE_BUILD_ROWS,
+			palette: GARAGE_BUILD_PALETTE,
 			iconCell: 3.2
 		}
 	];
@@ -63,8 +64,8 @@
 <main>
 	<h1>Grid Rivals</h1>
 	<p class="subtitle">
-		Create a link and send it to up to 2 friends. Everyone races the same 5 tracks, drafts their own
-		grid, and gets exactly 1 attempt — see who ends up on top.
+		Create a link and send it to up to 2 friends. Everyone drafts blind into one shared 20-car grid,
+		then races the same single mini-season together — 1 attempt each, see who comes out on top.
 	</p>
 
 	<button
@@ -79,10 +80,11 @@
 			<strong>Budget Cap {budgetCapEnabled ? 'On' : 'Off'}</strong>
 			<span>
 				{#if budgetCapEnabled}
-					Starting budget cut to <strong>{BUDGET_CAP_STARTING_BUDGET}</strong> (from {STARTING_BUDGET}).
-					Applies to everyone who joins this challenge.
+					A real <strong>${BUDGET_CAP_TOTAL_BUDGET}M</strong> cost cap, covering picks and rerolls. Applies
+					to everyone who joins this challenge.
 				{:else}
-					Optional harder ruleset for this challenge — tightens everyone's starting budget.
+					Optional harder ruleset for this challenge — adds a real ${BUDGET_CAP_TOTAL_BUDGET}M cost
+					cap for everyone who joins.
 				{/if}
 			</span>
 		</span>
@@ -111,13 +113,14 @@
 		{/each}
 	</div>
 
-	{#if loading}
-		<p class="loading"><span class="spinner"></span>Creating challenge…</p>
-	{/if}
 	{#if errorMessage}
 		<p class="error">{errorMessage}</p>
 	{/if}
 </main>
+
+{#if loading}
+	<LoadingOverlay message="Creating your challenge…" />
+{/if}
 
 <style>
 	main {
@@ -270,11 +273,6 @@
 	.mode-card span {
 		color: var(--text-dim);
 		font-size: 0.9rem;
-	}
-
-	.loading {
-		margin-top: 1rem;
-		color: var(--text-dim);
 	}
 
 	.error {

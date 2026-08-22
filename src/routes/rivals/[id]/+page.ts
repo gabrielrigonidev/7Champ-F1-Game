@@ -1,10 +1,11 @@
 import { error } from '@sveltejs/kit';
+import type { GridSlot } from '$lib/server/pool/types';
+import type { PlayerStatus } from '$lib/server/supabase/client';
 import type { PageLoad } from './$types';
 
-export interface ChallengeResult {
-	player_name: string;
-	best_driver_position: number | null;
-	best_constructor_position: number | null;
+export interface ChallengePlayer {
+	playerName: string;
+	status: PlayerStatus;
 }
 
 export interface ChallengeInfo {
@@ -14,8 +15,11 @@ export interface ChallengeInfo {
 		mode: 1 | 2;
 		budget_cap: boolean;
 		expires_at: string;
+		join_deadline: string;
 	};
-	results: ChallengeResult[];
+	players: ChallengePlayer[];
+	locked: boolean;
+	finalGrid?: GridSlot[];
 }
 
 export const load: PageLoad = async ({ params, fetch }) => {

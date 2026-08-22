@@ -1,10 +1,14 @@
+import type { WaitUntil } from '../cache/kv';
+import { fillRemainingSlots } from '../pool/draftPool';
+import { GRID_SIZE, type GridSlot } from '../pool/types';
 import type { SupabaseConfig } from '../platform';
 
 // Plain PostgREST calls rather than the @supabase/supabase-js SDK — this is
-// 3 simple operations (insert challenge, list results, insert result), not
-// worth a new dependency for. Every call here runs server-side only, using
-// the service_role key, so there's no RLS to configure — Supabase never
-// sees an unauthenticated/browser-originated request for these tables.
+// a handful of simple operations (insert challenge, join/submit/list
+// players, lock the shared grid), not worth a new dependency for. Every
+// call here runs server-side only, using the service_role key, so there's
+// no RLS to configure — Supabase never sees an unauthenticated/
+// browser-originated request for these tables.
 
 export interface ChallengeRow {
 	id: string;
@@ -13,16 +17,21 @@ export interface ChallengeRow {
 	budget_cap: boolean;
 	created_at: string;
 	expires_at: string;
+	join_deadline: string;
+	locked_at: string | null;
+	final_grid: GridSlot[] | null;
 }
 
-export interface ResultRow {
+export type PlayerStatus = 'drafting' | 'done';
+
+export interface PlayerRow {
 	id: string;
 	challenge_id: string;
 	player_name: string;
-	best_driver_position: number | null;
-	best_constructor_position: number | null;
-	share_grid: string;
-	submitted_at: string;
+	status: PlayerStatus;
+	picks: GridSlot[] | null;
+	joined_at: string;
+	submitted_at: string | null;
 }
 
 interface RestResponse<T> {
@@ -88,53 +97,39 @@ export async function getChallenge(
 	return res.data?.[0] ?? null;
 }
 
-export async function listResults(
+export async function getPlayers(
 	config: SupabaseConfig,
 	challengeId: string
-): Promise<ResultRow[]> {
-	const res = await restFetch<ResultRow[]>(
+): Promise<PlayerRow[]> {
+	const res = await restFetch<PlayerRow[]>(
 		config,
-		`/grid_rivals_results?challenge_id=eq.${encodeURIComponent(challengeId)}&select=*&order=submitted_at.asc`,
+		`/grid_rivals_players?challenge_id=eq.${encodeURIComponent(challengeId)}&select=*&order=joined_at.asc`,
 		{ method: 'GET' }
 	);
 	if (!res.ok) {
-		throw new Error(`Failed to fetch Grid Rivals results: ${res.status}`);
+		throw new Error(`Failed to fetch Grid Rivals players: ${res.status}`);
 	}
 	return res.data ?? [];
 }
 
-export interface InsertResultParams {
-	challengeId: string;
-	playerName: string;
-	bestDriverPosition: number | null;
-	bestConstructorPosition: number | null;
-	shareGrid: string;
-}
-
-export type InsertResultOutcome =
-	| { status: 'ok'; row: ResultRow }
+export type JoinChallengeOutcome =
+	| { status: 'ok'; row: PlayerRow }
 	| { status: 'duplicate' }
 	| { status: 'error'; httpStatus: number };
 
 /**
- * `duplicate` covers the real 1-attempt-per-player guard: the DB's
+ * `duplicate` covers the real 1-slot-per-player guard: the DB's
  * `unique (challenge_id, player_name)` constraint makes PostgREST return
  * 409 on a repeat name — this doesn't need to parse the error body.
  */
-export async function insertResult(
+export async function joinChallenge(
 	config: SupabaseConfig,
-	params: InsertResultParams
-): Promise<InsertResultOutcome> {
-	const res = await restFetch<ResultRow[]>(config, '/grid_rivals_results', {
+	params: { challengeId: string; playerName: string }
+): Promise<JoinChallengeOutcome> {
+	const res = await restFetch<PlayerRow[]>(config, '/grid_rivals_players', {
 		method: 'POST',
 		headers: { Prefer: 'return=representation' },
-		body: JSON.stringify({
-			challenge_id: params.challengeId,
-			player_name: params.playerName,
-			best_driver_position: params.bestDriverPosition,
-			best_constructor_position: params.bestConstructorPosition,
-			share_grid: params.shareGrid
-		})
+		body: JSON.stringify({ challenge_id: params.challengeId, player_name: params.playerName })
 	});
 	if (res.ok && res.data?.[0]) {
 		return { status: 'ok', row: res.data[0] };
@@ -143,4 +138,86 @@ export async function insertResult(
 		return { status: 'duplicate' };
 	}
 	return { status: 'error', httpStatus: res.status };
+}
+
+/** Marks a joined player's draft as finished, storing their submitted picks. */
+export async function submitPlayerPicks(
+	config: SupabaseConfig,
+	params: { challengeId: string; playerName: string; picks: GridSlot[] }
+): Promise<PlayerRow | null> {
+	const res = await restFetch<PlayerRow[]>(
+		config,
+		`/grid_rivals_players?challenge_id=eq.${encodeURIComponent(params.challengeId)}&player_name=eq.${encodeURIComponent(params.playerName)}`,
+		{
+			method: 'PATCH',
+			headers: { Prefer: 'return=representation' },
+			body: JSON.stringify({
+				status: 'done',
+				picks: params.picks,
+				submitted_at: new Date().toISOString()
+			})
+		}
+	);
+	if (!res.ok) {
+		throw new Error(`Failed to submit Grid Rivals draft: ${res.status}`);
+	}
+	return res.data?.[0] ?? null;
+}
+
+export type LockOutcome = { locked: false } | { locked: true; finalGrid: GridSlot[] };
+
+/**
+ * Renumbers each done player's own picks into the shared GRID_SIZE-slot grid
+ * (in join order), fills whatever's left with real historical pairings via
+ * fillRemainingSlots() (same logic solo mode uses for its AI opponents,
+ * including never duplicating a team already on the grid), and persists the
+ * result — once, atomically, via a conditional update (`locked_at=is.null`)
+ * so two players finishing at the same instant can't both "win" the lock and
+ * produce two different grids. The loser of that race just re-fetches and
+ * returns whatever the winner persisted.
+ */
+export async function tryLockChallenge(
+	config: SupabaseConfig,
+	kv: KVNamespace,
+	challengeId: string,
+	ctx?: WaitUntil
+): Promise<LockOutcome> {
+	const challenge = await getChallenge(config, challengeId);
+	if (!challenge) return { locked: false };
+	if (challenge.locked_at && challenge.final_grid) {
+		return { locked: true, finalGrid: challenge.final_grid };
+	}
+
+	const players = await getPlayers(config, challengeId);
+	const allDone = players.length > 0 && players.every((p) => p.status === 'done');
+	const deadlinePassed = Date.now() > new Date(challenge.join_deadline).getTime();
+	const readyToLock = allDone && (players.length >= 3 || deadlinePassed);
+	if (!readyToLock) return { locked: false };
+
+	const usedSlots: GridSlot[] = [];
+	for (const player of players) {
+		for (const pick of player.picks ?? []) {
+			usedSlots.push({ ...pick, slotIndex: usedSlots.length, ownerName: player.player_name });
+		}
+	}
+	const fillers = await fillRemainingSlots(kv, usedSlots, GRID_SIZE - usedSlots.length, ctx);
+	const finalGrid = [...usedSlots, ...fillers];
+
+	const claim = await restFetch<ChallengeRow[]>(
+		config,
+		`/grid_rivals_challenges?id=eq.${encodeURIComponent(challengeId)}&locked_at=is.null`,
+		{
+			method: 'PATCH',
+			headers: { Prefer: 'return=representation' },
+			body: JSON.stringify({ locked_at: new Date().toISOString(), final_grid: finalGrid })
+		}
+	);
+	if (claim.ok && claim.data?.[0]?.final_grid) {
+		return { locked: true, finalGrid: claim.data[0].final_grid };
+	}
+
+	// Lost the race to claim the lock — someone else's update won, re-fetch theirs.
+	const settled = await getChallenge(config, challengeId);
+	if (settled?.final_grid) return { locked: true, finalGrid: settled.final_grid };
+	return { locked: false };
 }

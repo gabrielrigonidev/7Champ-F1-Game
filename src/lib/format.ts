@@ -8,7 +8,7 @@
 // as an arbitrary ranking rather than two distinct ways to play.
 export const MODE_NAMES: Record<1 | 2, string> = {
 	1: 'Skill Duel',
-	2: 'Frankenstein Car'
+	2: 'Garage Build'
 };
 
 export interface NamedDriver {

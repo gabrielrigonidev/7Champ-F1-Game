@@ -1,0 +1,86 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main, development]
+  # Feature branches PR into development — this gates the merge with
+  # lint/check/test without deploying anything (the deploy job only
+  # triggers on push, so a PR from a feature branch never touches it).
+  pull_request:
+    branches: [development]
+
+# Don't cancel an in-flight deploy if another push lands right after —
+# queue it instead. Cancelling mid-run could interrupt a database migration.
+# PRs get their own group per head branch so pushes to a PR don't queue
+# behind (or block) the push-triggered deploy group.
+concurrency:
+  group: deploy-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run check
+      - run: npm run test
+
+  deploy:
+    needs: verify
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    # Selects the matching GitHub Environment (and its scoped secrets:
+    # DB_URL, SUPABASE_URL, SUPABASE_ANON_KEY) by branch. "production" should
+    # have a required-reviewer protection rule configured in the repo's
+    # Settings → Environments.
+    environment: ${{ github.ref_name == 'main' && 'production' || 'development' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      # Migration runs before deploy and gates it — code that expects a
+      # column/table the migration hasn't created yet should never reach
+      # production.
+      - name: Push database migrations
+        run: npx supabase db push --db-url "${{ secrets.DB_URL }}"
+
+      - run: npm run build
+
+      # SUPABASE_SERVICE_ROLE_KEY is deliberately NOT set here — it stays
+      # manual, dashboard-only (Cloudflare → project → Settings → Variables
+      # and Secrets), never touched by this pipeline.
+      #
+      # Plain wrangler CLI instead of cloudflare/wrangler-action — that
+      # action's `secrets:` input (wrangler secret bulk under the hood)
+      # doesn't reliably pick up CLOUDFLARE_API_TOKEN in this environment
+      # (open upstream issue). `wrangler deploy --secrets-file` uploads
+      # secrets additively as part of the same deploy call, no separate
+      # action needed.
+      - name: Deploy to Cloudflare Workers
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          cat <<SECRETS_EOF > /tmp/cf-secrets.env
+          SUPABASE_URL=${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
+          SECRETS_EOF
+          if [ "${{ github.ref_name }}" = "main" ]; then
+            npx wrangler deploy --env production --secrets-file /tmp/cf-secrets.env
+          else
+            npx wrangler deploy --secrets-file /tmp/cf-secrets.env
+          fi
+          rm -f /tmp/cf-secrets.env

@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { MAX_REROLLS, rerollCost } from '$lib/ratingEngine/rerollCostCurve';
+import { MAX_REROLLS, budgetCapRerollCost, rerollCost } from '$lib/ratingEngine/rerollCostCurve';
 import { rerollSlot, type Mode2RerollComponent, type SharedCarRef } from '$lib/server/pool/reroll';
 import type { CarComponentRef, DriverRef } from '$lib/server/pool/slotBuilders';
 import { isValidMode } from '$lib/server/pool/types';
@@ -11,11 +11,15 @@ interface RerollRequestBody {
 	slotIndex: number;
 	rerollNumber: number;
 	budgetRemaining: number;
+	budgetCap: boolean;
 	sharedCar?: SharedCarRef;
 	component?: Mode2RerollComponent;
 	fixedDriver?: DriverRef;
 	fixedEngine?: CarComponentRef;
 	fixedChassis?: CarComponentRef;
+	/** Budget Cap only, component === 'engine' | 'chassis': ceiling for the
+	 * redrawn component, computed client-side. */
+	maxCost?: number;
 }
 
 function isCarComponentRef(value: unknown): value is CarComponentRef {
@@ -37,6 +41,8 @@ function isValidBody(value: unknown): value is RerollRequestBody {
 	if (typeof body.slotIndex !== 'number') return false;
 	if (typeof body.rerollNumber !== 'number') return false;
 	if (typeof body.budgetRemaining !== 'number') return false;
+	if (typeof body.budgetCap !== 'boolean') return false;
+	if (body.maxCost !== undefined && typeof body.maxCost !== 'number') return false;
 
 	if (body.mode === 1) {
 		if (!isCarComponentRef(body.sharedCar)) return false;
@@ -65,8 +71,8 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 	if (!isValidBody(body)) {
 		error(
 			400,
-			'body must be { mode, slotIndex, rerollNumber, budgetRemaining, sharedCar? } (mode 1) or ' +
-				'{ mode, slotIndex, rerollNumber, budgetRemaining, component, fixedDriver?, fixedEngine?, fixedChassis? } (mode 2)'
+			'body must be { mode, slotIndex, rerollNumber, budgetRemaining, budgetCap, sharedCar? } (mode 1) or ' +
+				'{ mode, slotIndex, rerollNumber, budgetRemaining, budgetCap, component, fixedDriver?, fixedEngine?, fixedChassis?, maxCost? } (mode 2)'
 		);
 	}
 
@@ -84,7 +90,9 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 		error(400, `rerollNumber must be an integer in [1, ${MAX_REROLLS}]`);
 	}
 
-	const cost = rerollCost(body.rerollNumber);
+	const cost = body.budgetCap
+		? budgetCapRerollCost(body.rerollNumber)
+		: rerollCost(body.rerollNumber);
 	if (cost > body.budgetRemaining) {
 		error(402, `reroll costs ${cost}, only ${body.budgetRemaining} remaining`);
 	}
@@ -98,7 +106,8 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 			component: body.component,
 			fixedDriver: body.fixedDriver,
 			fixedEngine: body.fixedEngine,
-			fixedChassis: body.fixedChassis
+			fixedChassis: body.fixedChassis,
+			maxCost: body.maxCost
 		},
 		platform?.context
 	);

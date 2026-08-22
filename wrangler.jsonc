@@ -1,26 +1,65 @@
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
-	"name": "7champ-f1-game",
+	// Single file for both environments (no more per-branch divergent
+	// copies) — default (no --env flag) deploys dev, `--env production`
+	// deploys prod. See .github/workflows/deploy.yml, which picks the right
+	// one per branch.
+	"name": "7champ-f1-game-dev",
 	"compatibility_date": "2026-07-25",
 	"compatibility_flags": ["nodejs_als"],
-	// This deploys as a Workers project with static assets (not Pages) —
-	// matches how the Cloudflare dashboard project was actually created
-	// (Workers Builds Git integration, evidenced by its Build/Deploy/Version
-	// command settings). Deploy command in that dashboard must be
-	// `npx wrangler deploy`, NOT `wrangler pages deploy`.
+	// Deploys as a Workers project with static assets, NOT Pages. Cloudflare
+	// project type is Workers Builds (Git-integrated) — but auto-deploy-on-push
+	// is OFF for both projects; GitHub Actions is the only deployer now.
 	"main": ".svelte-kit/cloudflare/_worker.js",
 	"assets": {
 		"binding": "ASSETS",
 		"directory": ".svelte-kit/cloudflare"
 	},
+	// Shared by dev and prod on purpose — only holds cached Jolpica API
+	// responses (public F1 data), never user data or secrets, so
+	// cross-environment sharing carries no real risk.
 	"kv_namespaces": [{ "binding": "CACHE", "id": "4131c5d9791e4470a721248c67c5a45e" }],
-	// Empty locally on purpose (Grid Rivals degrades to a clear 503, same as
-	// a missing KV binding, rather than crashing). Real deploy needs these
-	// set as Environment variables in the Cloudflare dashboard (Settings >
-	// Environment variables) for Production AND Preview — SUPABASE_SERVICE_ROLE_KEY
-	// is a secret, never exposed to the browser.
-	"vars": {
-		"SUPABASE_URL": "",
-		"SUPABASE_SERVICE_ROLE_KEY": ""
+	// Persisted request logs — Cloudflare dashboard → project → Logs tab.
+	"observability": {
+		"enabled": true,
+		"head_sampling_rate": 1,
+		"logs": {
+			"enabled": true,
+			"head_sampling_rate": 1,
+			"persist": true,
+			"invocation_logs": true
+		}
+	},
+	// No `vars` block, on purpose: SUPABASE_URL / SUPABASE_ANON_KEY are
+	// pushed as Wrangler *secrets* by .github/workflows/deploy.yml at deploy
+	// time (cloudflare/wrangler-action's `secrets:` input), not committed
+	// here. Locally, `npm run dev` reads them from `.dev.vars` (gitignored —
+	// copy `.dev.vars.example` and fill in real values).
+	// SUPABASE_SERVICE_ROLE_KEY: never in `vars` (a var and a secret sharing
+	// one name makes `wrangler deploy` clobber the secret with the var's
+	// value) and never in the pipeline either — set ONLY via Cloudflare
+	// dashboard → project → Settings → "Variables and Secrets", the section
+	// at the TOP of that page ("used at runtime"). There's a same-named
+	// section further down under "Build" that looks identical but only
+	// affects the build step, not the deployed Worker — wrong one, easy to
+	// pick by mistake. Type declared by hand in src/app.d.ts since
+	// `wrangler types` only generates Env members for keys declared in this
+	// file. If unset (e.g. local dev without .dev.vars), requireSupabase()
+	// in src/lib/server/platform.ts returns a clean 503 instead of crashing.
+	"env": {
+		"production": {
+			"name": "7champ-f1-game",
+			"kv_namespaces": [{ "binding": "CACHE", "id": "4131c5d9791e4470a721248c67c5a45e" }],
+			"observability": {
+				"enabled": true,
+				"head_sampling_rate": 1,
+				"logs": {
+					"enabled": true,
+					"head_sampling_rate": 1,
+					"persist": true,
+					"invocation_logs": true
+				}
+			}
+		}
 	}
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRng, rngChance, rngInt, rngPick, seedFromDate } from './rng';
+import { createRng, rngChance, rngInt, rngPick, seedFromChallenge, seedFromDate } from './rng';
 
 describe('createRng', () => {
 	it('produces the same sequence for the same seed', () => {
@@ -37,6 +37,20 @@ describe('seedFromDate', () => {
 
 	it('differs across dates for the same race index', () => {
 		expect(seedFromDate('2026-07-25', 0)).not.toBe(seedFromDate('2026-07-26', 0));
+	});
+});
+
+describe('seedFromChallenge', () => {
+	it('is deterministic for the same challenge seed and race index', () => {
+		expect(seedFromChallenge(123456, 2)).toBe(seedFromChallenge(123456, 2));
+	});
+
+	it('differs across race index within the same challenge', () => {
+		expect(seedFromChallenge(123456, 0)).not.toBe(seedFromChallenge(123456, 1));
+	});
+
+	it('differs across challenges for the same race index', () => {
+		expect(seedFromChallenge(123456, 0)).not.toBe(seedFromChallenge(654321, 0));
 	});
 });
 
