@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { authState } from '$lib/state/authState.svelte';
 	import { toastState } from '$lib/state/toastState.svelte';
+	import Seo from '$lib/components/Seo.svelte';
 
 	type Mode = 'signin' | 'signup' | 'forgot';
 
@@ -86,6 +87,8 @@
 		toastState.success('Password reset link sent — check your inbox.');
 	}
 </script>
+
+<Seo title="Sign In" description="Sign in or create a 7Champ account." noindex />
 
 <main>
 	<h1>Sign in</h1>

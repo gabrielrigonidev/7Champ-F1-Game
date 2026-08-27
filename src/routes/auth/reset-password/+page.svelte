@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { authState } from '$lib/state/authState.svelte';
 	import { toastState } from '$lib/state/toastState.svelte';
+	import Seo from '$lib/components/Seo.svelte';
 
 	let password = $state('');
 	let loading = $state(false);
@@ -22,6 +23,8 @@
 		toastState.success('Password updated.');
 	}
 </script>
+
+<Seo title="Reset Password" description="Set a new password for your 7Champ account." noindex />
 
 <main>
 	<h1>Set a new password</h1>

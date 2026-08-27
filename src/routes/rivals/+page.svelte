@@ -6,6 +6,7 @@
 	import { BUDGET_CAP_TOTAL_BUDGET } from '$lib/ratingEngine/rerollCostCurve';
 	import LoadingOverlay from '$lib/components/LoadingOverlay.svelte';
 	import PixelArt from '$lib/components/PixelArt.svelte';
+	import Seo from '$lib/components/Seo.svelte';
 	import { DUEL_PALETTE, DUEL_ROWS, GARAGE_BUILD_PALETTE, GARAGE_BUILD_ROWS } from '$lib/pixelArt';
 
 	const modeOptions = [
@@ -60,6 +61,11 @@
 		}
 	}
 </script>
+
+<Seo
+	title="Grid Rivals — Challenge Friends"
+	description="Challenge up to 2 friends to the same blind F1 draft on one shared grid — same draw, same race, one winner."
+/>
 
 <main>
 	<h1>Grid Rivals</h1>

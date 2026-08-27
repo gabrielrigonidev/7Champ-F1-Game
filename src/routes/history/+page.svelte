@@ -14,6 +14,7 @@
 	import Tooltip from '$lib/components/Tooltip.svelte';
 	import LoginNudge from '$lib/components/LoginNudge.svelte';
 	import AchievementCard from '$lib/components/AchievementCard.svelte';
+	import Seo from '$lib/components/Seo.svelte';
 	import { STAR_PALETTE, STAR_ROWS, TROPHY_PALETTE, TROPHY_ROWS } from '$lib/pixelArt';
 
 	const RARITY_ORDER: AchievementRarity[] = ['common', 'rare', 'legendary'];
@@ -65,6 +66,12 @@
 		return groups;
 	}
 </script>
+
+<Seo
+	title="Match History"
+	description="Review your past 7Champ mini-seasons, results, and achievements."
+	noindex
+/>
 
 <main>
 	<div class="page-header">

@@ -194,7 +194,8 @@ botão de share, gerando o mesmo resumo em emojis estilo Wordle da tela
 pós-temporada, ou o share sheet nativo do dispositivo — não é preciso ter
 acabado de jogar pra compartilhar um resultado passado. O progresso é
 salvo localmente no navegador desde o início, e sincronizado com a conta
-do jogador (Supabase Auth, Google OAuth ou email/senha) sempre que
+do jogador (Supabase Auth, email/senha — login via Google está planejado
+pra uma versão futura) sempre que
 logado — o localStorage continua sendo a fonte de verdade e o fallback
 offline; a conta é só um espelho. Modo 1 e 2 continuam totalmente
 jogáveis sem login; um aviso dispensável aparece na primeira

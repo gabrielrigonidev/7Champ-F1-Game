@@ -3,9 +3,10 @@ import type { EmailOtpType } from '@supabase/supabase-js';
 import type { RequestHandler } from './$types';
 
 // Single handler for both auth flows Supabase sends back here: the OAuth
-// PKCE `code` (Google sign-in) and the email `token_hash`+`type` link
-// (signup confirmation, password recovery) — see /login and
-// /auth/reset-password for what sends the user here.
+// PKCE `code` (unused for now — Google sign-in is removed from /login
+// pending a future update, but this branch is left ready for it) and the
+// email `token_hash`+`type` link (signup confirmation, password recovery)
+// — see /login and /auth/reset-password for what sends the user here.
 export const GET: RequestHandler = async ({ url, locals }) => {
 	const code = url.searchParams.get('code');
 	const tokenHash = url.searchParams.get('token_hash');

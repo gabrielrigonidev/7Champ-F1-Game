@@ -1,3 +1,9 @@
-# allow crawling everything by default
+# Allow crawling everything except API/auth endpoints, which have no
+# indexable content. Personal/ephemeral pages (history, album, profile,
+# play, rivals lobbies) stay crawlable but carry a noindex meta tag —
+# blocking them here would stop Google from ever seeing that tag.
 User-agent: *
-Disallow:
+Disallow: /api/
+Disallow: /auth/
+
+Sitemap: https://7champ.com/sitemap.xml

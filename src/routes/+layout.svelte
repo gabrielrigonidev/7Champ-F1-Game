@@ -10,14 +10,34 @@
 	import { resolve } from '$app/paths';
 	import { beforeNavigate, goto, invalidate } from '$app/navigation';
 	import { onMount } from 'svelte';
-	import { matchHistoryState } from '$lib/state/matchHistoryState.svelte';
-	import { matchState } from '$lib/state/matchState.svelte';
 	import { authState } from '$lib/state/authState.svelte';
 	import ToastStack from '$lib/components/ToastStack.svelte';
 	import LeaveMatchConfirm from '$lib/components/LeaveMatchConfirm.svelte';
 	import type { LayoutProps } from './$types';
 
+	type MatchState = typeof import('$lib/state/matchState.svelte').matchState;
+	type MatchHistoryState = typeof import('$lib/state/matchHistoryState.svelte').matchHistoryState;
+
 	let { children, data }: LayoutProps = $props();
+
+	// Lazy-loaded rather than statically imported: these pull in the full
+	// game-simulation engine (draft pool, mini-season sim, reroll cost curve)
+	// and the album/achievements merge logic just for this header badge and
+	// the leave-guard below — every route, including /login and /privacy,
+	// was paying to parse that whole engine as part of the shared layout
+	// chunk. Any route that actually plays the game (/play) already imports
+	// matchState itself, so this resolves from the same cached module.
+	let matchState = $state<MatchState | null>(null);
+	let matchHistoryState = $state<MatchHistoryState | null>(null);
+
+	onMount(async () => {
+		const [{ matchState: ms }, { matchHistoryState: mhs }] = await Promise.all([
+			import('$lib/state/matchState.svelte'),
+			import('$lib/state/matchHistoryState.svelte')
+		]);
+		matchState = ms;
+		matchHistoryState = mhs;
+	});
 
 	$effect(() => {
 		authState.setFromLayout(data);
@@ -29,7 +49,7 @@
 	let pendingLeaveUrl = $state<string | null>(null);
 
 	beforeNavigate((navigation) => {
-		if (!matchState.lockedIn || matchState.seasonComplete) return;
+		if (!matchState || !matchState.lockedIn || matchState.seasonComplete) return;
 		if (!navigation.to?.url) return;
 		navigation.cancel();
 		pendingLeaveUrl = navigation.to.url.href;
@@ -76,7 +96,8 @@
 		</a>
 		<div class="header-right">
 			<span class="seasons-stat"
-				><span class="dot"></span>Seasons: <strong>{matchHistoryState.entries.length}</strong></span
+				><span class="dot"></span>Seasons:
+				<strong>{matchHistoryState?.entries.length ?? 0}</strong></span
 			>
 			<nav>
 				<a href={resolve('/rivals')}>Rivals</a>
@@ -98,6 +119,10 @@
 </header>
 
 {@render children()}
+
+<footer class="site-footer">
+	<a href={resolve('/privacy')}>Privacy Policy</a>
+</footer>
 
 <ToastStack />
 
@@ -213,5 +238,22 @@
 	.account-control:hover {
 		color: var(--text);
 		border-color: var(--text-dim);
+	}
+
+	.site-footer {
+		max-width: 60rem;
+		margin: 0 auto;
+		padding: 2rem 1.75rem;
+		text-align: center;
+	}
+
+	.site-footer a {
+		color: var(--text-dim);
+		font-size: 0.85rem;
+		text-decoration: none;
+	}
+
+	.site-footer a:hover {
+		color: var(--text);
 	}
 </style>
