@@ -10,6 +10,7 @@
 	import { constructorStandings, type CarAssignment } from '$lib/sim/scoreboard';
 	import LoadingOverlay from '$lib/components/LoadingOverlay.svelte';
 	import NationalityFlag from '$lib/components/NationalityFlag.svelte';
+	import Seo from '$lib/components/Seo.svelte';
 	import type { ChallengeInfo } from './+page.ts';
 	import type { PageData } from './$types';
 
@@ -111,6 +112,12 @@
 		return info.finalGrid?.find((s) => s.slotIndex === slotIndex) ?? null;
 	}
 </script>
+
+<Seo
+	title="Grid Rivals Challenge"
+	description="Join a shared F1 grid challenge before the draft window closes."
+	noindex
+/>
 
 <main>
 	<h1>Grid Rivals</h1>

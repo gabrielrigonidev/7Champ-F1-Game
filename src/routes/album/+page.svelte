@@ -5,6 +5,7 @@
 	import StickerDetailModal from '$lib/components/StickerDetailModal.svelte';
 	import AlbumGrowlTutorial from '$lib/components/AlbumGrowlTutorial.svelte';
 	import PixelArt from '$lib/components/PixelArt.svelte';
+	import Seo from '$lib/components/Seo.svelte';
 	import { QUESTION_MARK_PALETTE, QUESTION_MARK_ROWS } from '$lib/pixelArt';
 	import { stickerMilestoneProgress, type Sticker } from '$lib/album/stickers';
 
@@ -29,6 +30,12 @@
 
 	let selectedSticker = $state<Sticker | null>(null);
 </script>
+
+<Seo
+	title="Sticker Album"
+	description="Every driver you've collected across your 7Champ F1 seasons — track your collection and unlock achievements."
+	noindex
+/>
 
 <main>
 	<h1>Sticker Album</h1>

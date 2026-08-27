@@ -16,6 +16,7 @@
 	import EngineChassisDiagram from '$lib/components/EngineChassisDiagram.svelte';
 	import ExtremeMismatchBadge from '$lib/components/ExtremeMismatchBadge.svelte';
 	import LoginNudge from '$lib/components/LoginNudge.svelte';
+	import Seo from '$lib/components/Seo.svelte';
 	import { matchHistoryState } from '$lib/state/matchHistoryState.svelte';
 	import {
 		CARD_BACK_PALETTE,
@@ -200,6 +201,12 @@
 		return () => clearInterval(timer);
 	});
 </script>
+
+<Seo
+	title="Playing"
+	description="Your live 7Champ F1 mini-season draft and race in progress."
+	noindex
+/>
 
 <main>
 	{#if !matchState.grid}

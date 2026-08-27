@@ -4,6 +4,7 @@
 	import { profileState } from '$lib/state/profileState.svelte';
 	import { toastState } from '$lib/state/toastState.svelte';
 	import { COUNTRIES } from '$lib/countries';
+	import Seo from '$lib/components/Seo.svelte';
 
 	let username = $state('');
 	let country = $state('');
@@ -31,6 +32,8 @@
 		}
 	}
 </script>
+
+<Seo title="Your Profile" description="Manage your 7Champ display name and country." noindex />
 
 <main>
 	<h1>Your profile</h1>

@@ -8,16 +8,36 @@
 	import favicon from '$lib/assets/favicon.svg';
 	import brandIcon from '$lib/assets/brand-icon.svg';
 	import { resolve } from '$app/paths';
-	import { beforeNavigate, goto, invalidate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto, invalidate } from '$app/navigation';
 	import { onMount } from 'svelte';
-	import { matchHistoryState } from '$lib/state/matchHistoryState.svelte';
-	import { matchState } from '$lib/state/matchState.svelte';
 	import { authState } from '$lib/state/authState.svelte';
 	import ToastStack from '$lib/components/ToastStack.svelte';
 	import LeaveMatchConfirm from '$lib/components/LeaveMatchConfirm.svelte';
 	import type { LayoutProps } from './$types';
 
+	type MatchState = typeof import('$lib/state/matchState.svelte').matchState;
+	type MatchHistoryState = typeof import('$lib/state/matchHistoryState.svelte').matchHistoryState;
+
 	let { children, data }: LayoutProps = $props();
+
+	// Lazy-loaded rather than statically imported: these pull in the full
+	// game-simulation engine (draft pool, mini-season sim, reroll cost curve)
+	// and the album/achievements merge logic just for this header badge and
+	// the leave-guard below — every route, including /login and /privacy,
+	// was paying to parse that whole engine as part of the shared layout
+	// chunk. Any route that actually plays the game (/play) already imports
+	// matchState itself, so this resolves from the same cached module.
+	let matchState = $state<MatchState | null>(null);
+	let matchHistoryState = $state<MatchHistoryState | null>(null);
+
+	onMount(async () => {
+		const [{ matchState: ms }, { matchHistoryState: mhs }] = await Promise.all([
+			import('$lib/state/matchState.svelte'),
+			import('$lib/state/matchHistoryState.svelte')
+		]);
+		matchState = ms;
+		matchHistoryState = mhs;
+	});
 
 	$effect(() => {
 		authState.setFromLayout(data);
@@ -28,8 +48,16 @@
 	// existing no-friction design.
 	let pendingLeaveUrl = $state<string | null>(null);
 
+	// Narrow-viewport header: nav/account controls collapse behind this
+	// toggle below ~700px (see .menu-toggle's media query) — closed on every
+	// navigation so it never stays stuck open after tapping a link.
+	let mobileMenuOpen = $state(false);
+	afterNavigate(() => {
+		mobileMenuOpen = false;
+	});
+
 	beforeNavigate((navigation) => {
-		if (!matchState.lockedIn || matchState.seasonComplete) return;
+		if (!matchState || !matchState.lockedIn || matchState.seasonComplete) return;
 		if (!navigation.to?.url) return;
 		navigation.cancel();
 		pendingLeaveUrl = navigation.to.url.href;
@@ -76,7 +104,8 @@
 		</a>
 		<div class="header-right">
 			<span class="seasons-stat"
-				><span class="dot"></span>Seasons: <strong>{matchHistoryState.entries.length}</strong></span
+				><span class="dot"></span>Seasons:
+				<strong>{matchHistoryState?.entries.length ?? 0}</strong></span
 			>
 			<nav>
 				<a href={resolve('/rivals')}>Rivals</a>
@@ -94,10 +123,56 @@
 				<a class="account-control" href={resolve('/login')}>Sign in</a>
 			{/if}
 		</div>
+
+		<button
+			class="menu-toggle"
+			class:open={mobileMenuOpen}
+			aria-label="Menu"
+			aria-expanded={mobileMenuOpen}
+			onclick={() => (mobileMenuOpen = !mobileMenuOpen)}
+		>
+			<span></span>
+			<span></span>
+			<span></span>
+		</button>
 	</div>
+
+	{#if mobileMenuOpen}
+		<div class="mobile-menu">
+			<span class="seasons-stat"
+				><span class="dot"></span>Seasons:
+				<strong>{matchHistoryState?.entries.length ?? 0}</strong></span
+			>
+			<nav>
+				<a href={resolve('/rivals')}>Rivals</a>
+				<a href={resolve('/album')}>Album</a>
+				<a href={resolve('/history')}>History</a>
+			</nav>
+			{#if authState.isLoggedIn}
+				<a href={resolve('/profile')}>
+					{authState.user?.user_metadata?.full_name ?? authState.user?.email ?? 'Profile'}
+				</a>
+				<button
+					class="account-control"
+					onclick={() => {
+						authState.signOut();
+						mobileMenuOpen = false;
+					}}
+				>
+					Sign out
+				</button>
+			{:else}
+				<a href={resolve('/login')}>Sign in</a>
+			{/if}
+		</div>
+	{/if}
 </header>
 
 {@render children()}
+
+<footer class="site-footer">
+	<a href={resolve('/privacy')}>Privacy Policy</a>
+</footer>
 
 <ToastStack />
 
@@ -152,6 +227,79 @@
 		display: flex;
 		align-items: center;
 		gap: 1.5rem;
+	}
+
+	.menu-toggle {
+		display: none;
+		flex-direction: column;
+		justify-content: center;
+		gap: 0.3rem;
+		width: 2.25rem;
+		height: 2.25rem;
+		padding: 0;
+		background: none;
+		border: none;
+		cursor: pointer;
+	}
+
+	.menu-toggle span {
+		display: block;
+		height: 2px;
+		background: var(--text);
+		border-radius: 1px;
+		transition:
+			transform 0.15s ease,
+			opacity 0.15s ease;
+	}
+
+	.menu-toggle.open span:nth-child(1) {
+		transform: translateY(0.4rem) rotate(45deg);
+	}
+
+	.menu-toggle.open span:nth-child(2) {
+		opacity: 0;
+	}
+
+	.menu-toggle.open span:nth-child(3) {
+		transform: translateY(-0.4rem) rotate(-45deg);
+	}
+
+	.mobile-menu {
+		display: none;
+	}
+
+	/* Below this width the header-right row (seasons stat + nav + account
+	   controls) no longer fits without overflowing the viewport — collapse
+	   it behind the hamburger toggle instead. */
+	@media (max-width: 700px) {
+		.header-right {
+			display: none;
+		}
+
+		.menu-toggle {
+			display: flex;
+		}
+
+		.mobile-menu {
+			display: flex;
+			flex-direction: column;
+			align-items: flex-start;
+			gap: 1rem;
+			padding: 1rem 1.75rem 1.5rem;
+			border-top: 1px solid var(--border);
+			background-color: var(--bg-elevated);
+		}
+
+		.mobile-menu nav {
+			flex-direction: column;
+			gap: 0.75rem;
+		}
+
+		.mobile-menu nav a,
+		.mobile-menu > a {
+			font-size: 1rem;
+			padding: 0.25rem 0;
+		}
 	}
 
 	.seasons-stat {
@@ -213,5 +361,22 @@
 	.account-control:hover {
 		color: var(--text);
 		border-color: var(--text-dim);
+	}
+
+	.site-footer {
+		max-width: 60rem;
+		margin: 0 auto;
+		padding: 2rem 1.75rem;
+		text-align: center;
+	}
+
+	.site-footer a {
+		color: var(--text-dim);
+		font-size: 0.85rem;
+		text-decoration: none;
+	}
+
+	.site-footer a:hover {
+		color: var(--text);
 	}
 </style>

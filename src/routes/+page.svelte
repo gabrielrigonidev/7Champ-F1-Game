@@ -10,6 +10,7 @@
 	import LoadingOverlay from '$lib/components/LoadingOverlay.svelte';
 	import HowItWorksModal from '$lib/components/HowItWorksModal.svelte';
 	import PixelArt from '$lib/components/PixelArt.svelte';
+	import Seo from '$lib/components/Seo.svelte';
 	import {
 		CAR_PALETTE,
 		CAR_ROWS,
@@ -58,6 +59,25 @@
 		{ text: '5 races. Two titles up for grabs.', icon: TROPHY_ROWS, palette: TROPHY_PALETTE }
 	];
 
+	const videoGameSchema = {
+		'@context': 'https://schema.org',
+		'@type': 'VideoGame',
+		name: '7Champ',
+		description:
+			"Draft F1 drivers blind from any era since 1950, build your grid on a budget, and race a 5-round mini-season to find out who's the real champion.",
+		url: 'https://7champ.com',
+		image: 'https://7champ.com/og-image.png',
+		genre: ['Sports', 'Strategy'],
+		gamePlatform: 'Web Browser',
+		applicationCategory: 'Game',
+		operatingSystem: 'Any',
+		offers: {
+			'@type': 'Offer',
+			price: '0',
+			priceCurrency: 'USD'
+		}
+	};
+
 	let showHowItWorks = $state(false);
 	let budgetCapEnabled = $state(false);
 
@@ -77,6 +97,12 @@
 		}
 	}
 </script>
+
+<Seo
+	title="7Champ — Draft F1 Legends, Race 5 Rounds"
+	description="Draft drivers blind from any era since 1950, build your grid on a budget, and race a 5-round mini-season to find out who's the real champion."
+	structuredData={videoGameSchema}
+/>
 
 <main>
 	<section class="hero">
