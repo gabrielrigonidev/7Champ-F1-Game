@@ -8,7 +8,7 @@
 	import favicon from '$lib/assets/favicon.svg';
 	import brandIcon from '$lib/assets/brand-icon.svg';
 	import { resolve } from '$app/paths';
-	import { beforeNavigate, goto, invalidate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto, invalidate } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import { authState } from '$lib/state/authState.svelte';
 	import ToastStack from '$lib/components/ToastStack.svelte';
@@ -47,6 +47,14 @@
 	// draft screen before lock-in stays freely leavable, matching Mode 1/2's
 	// existing no-friction design.
 	let pendingLeaveUrl = $state<string | null>(null);
+
+	// Narrow-viewport header: nav/account controls collapse behind this
+	// toggle below ~700px (see .menu-toggle's media query) — closed on every
+	// navigation so it never stays stuck open after tapping a link.
+	let mobileMenuOpen = $state(false);
+	afterNavigate(() => {
+		mobileMenuOpen = false;
+	});
 
 	beforeNavigate((navigation) => {
 		if (!matchState || !matchState.lockedIn || matchState.seasonComplete) return;
@@ -115,7 +123,49 @@
 				<a class="account-control" href={resolve('/login')}>Sign in</a>
 			{/if}
 		</div>
+
+		<button
+			class="menu-toggle"
+			class:open={mobileMenuOpen}
+			aria-label="Menu"
+			aria-expanded={mobileMenuOpen}
+			onclick={() => (mobileMenuOpen = !mobileMenuOpen)}
+		>
+			<span></span>
+			<span></span>
+			<span></span>
+		</button>
 	</div>
+
+	{#if mobileMenuOpen}
+		<div class="mobile-menu">
+			<span class="seasons-stat"
+				><span class="dot"></span>Seasons:
+				<strong>{matchHistoryState?.entries.length ?? 0}</strong></span
+			>
+			<nav>
+				<a href={resolve('/rivals')}>Rivals</a>
+				<a href={resolve('/album')}>Album</a>
+				<a href={resolve('/history')}>History</a>
+			</nav>
+			{#if authState.isLoggedIn}
+				<a href={resolve('/profile')}>
+					{authState.user?.user_metadata?.full_name ?? authState.user?.email ?? 'Profile'}
+				</a>
+				<button
+					class="account-control"
+					onclick={() => {
+						authState.signOut();
+						mobileMenuOpen = false;
+					}}
+				>
+					Sign out
+				</button>
+			{:else}
+				<a href={resolve('/login')}>Sign in</a>
+			{/if}
+		</div>
+	{/if}
 </header>
 
 {@render children()}
@@ -177,6 +227,79 @@
 		display: flex;
 		align-items: center;
 		gap: 1.5rem;
+	}
+
+	.menu-toggle {
+		display: none;
+		flex-direction: column;
+		justify-content: center;
+		gap: 0.3rem;
+		width: 2.25rem;
+		height: 2.25rem;
+		padding: 0;
+		background: none;
+		border: none;
+		cursor: pointer;
+	}
+
+	.menu-toggle span {
+		display: block;
+		height: 2px;
+		background: var(--text);
+		border-radius: 1px;
+		transition:
+			transform 0.15s ease,
+			opacity 0.15s ease;
+	}
+
+	.menu-toggle.open span:nth-child(1) {
+		transform: translateY(0.4rem) rotate(45deg);
+	}
+
+	.menu-toggle.open span:nth-child(2) {
+		opacity: 0;
+	}
+
+	.menu-toggle.open span:nth-child(3) {
+		transform: translateY(-0.4rem) rotate(-45deg);
+	}
+
+	.mobile-menu {
+		display: none;
+	}
+
+	/* Below this width the header-right row (seasons stat + nav + account
+	   controls) no longer fits without overflowing the viewport — collapse
+	   it behind the hamburger toggle instead. */
+	@media (max-width: 700px) {
+		.header-right {
+			display: none;
+		}
+
+		.menu-toggle {
+			display: flex;
+		}
+
+		.mobile-menu {
+			display: flex;
+			flex-direction: column;
+			align-items: flex-start;
+			gap: 1rem;
+			padding: 1rem 1.75rem 1.5rem;
+			border-top: 1px solid var(--border);
+			background-color: var(--bg-elevated);
+		}
+
+		.mobile-menu nav {
+			flex-direction: column;
+			gap: 0.75rem;
+		}
+
+		.mobile-menu nav a,
+		.mobile-menu > a {
+			font-size: 1rem;
+			padding: 0.25rem 0;
+		}
 	}
 
 	.seasons-stat {
