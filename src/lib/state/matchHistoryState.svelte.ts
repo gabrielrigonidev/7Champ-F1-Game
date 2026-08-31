@@ -23,6 +23,7 @@ export interface AlbumEntry {
 	rarityScore: number;
 	rare: boolean;
 	budgetCapEnabled: boolean;
+	isGridRivals: boolean;
 }
 
 export interface AchievementProgress {
@@ -52,6 +53,7 @@ interface MatchHistoryRow {
 	rarity_score: number;
 	rare: boolean;
 	budget_cap_enabled: boolean;
+	is_grid_rivals: boolean;
 }
 
 function toRow(entry: AlbumEntry): MatchHistoryRow {
@@ -65,7 +67,8 @@ function toRow(entry: AlbumEntry): MatchHistoryRow {
 		best_constructor_position: entry.bestConstructorPosition,
 		rarity_score: entry.rarityScore,
 		rare: entry.rare,
-		budget_cap_enabled: entry.budgetCapEnabled
+		budget_cap_enabled: entry.budgetCapEnabled,
+		is_grid_rivals: entry.isGridRivals
 	};
 }
 
@@ -80,7 +83,8 @@ function fromRow(row: MatchHistoryRow): AlbumEntry {
 		bestConstructorPosition: row.best_constructor_position,
 		rarityScore: row.rarity_score,
 		rare: row.rare,
-		budgetCapEnabled: row.budget_cap_enabled
+		budgetCapEnabled: row.budget_cap_enabled,
+		isGridRivals: row.is_grid_rivals
 	};
 }
 
@@ -103,6 +107,7 @@ class MatchHistoryState {
 			bestDriverPosition: number | null;
 			bestConstructorPosition: number | null;
 			budgetCapEnabled: boolean;
+			isGridRivals: boolean;
 		},
 		supabase: SupabaseClient | null = null
 	) {
@@ -119,7 +124,8 @@ class MatchHistoryState {
 			bestConstructorPosition: params.bestConstructorPosition,
 			rarityScore,
 			rare: isRareCombo(rarityScore),
-			budgetCapEnabled: params.budgetCapEnabled
+			budgetCapEnabled: params.budgetCapEnabled,
+			isGridRivals: params.isGridRivals
 		};
 
 		this.entries = [entry, ...this.entries].slice(0, MAX_HISTORY_ENTRIES);

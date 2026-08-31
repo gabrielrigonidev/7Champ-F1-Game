@@ -13,7 +13,8 @@ function entry(id: string, completedAt: string): AlbumEntry {
 		bestConstructorPosition: null,
 		rarityScore: 0,
 		rare: false,
-		budgetCapEnabled: false
+		budgetCapEnabled: false,
+		isGridRivals: false
 	};
 }
 

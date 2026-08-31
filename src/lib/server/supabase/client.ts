@@ -112,6 +112,25 @@ export async function getPlayers(
 	return res.data ?? [];
 }
 
+/** Single-row lookup — used wherever only one player's own current state is
+ * needed (draft/reroll/submit persistence), unlike getPlayers() above (the
+ * whole lobby, for the poll/lock views). */
+export async function getPlayer(
+	config: SupabaseConfig,
+	challengeId: string,
+	playerName: string
+): Promise<PlayerRow | null> {
+	const res = await restFetch<PlayerRow[]>(
+		config,
+		`/grid_rivals_players?challenge_id=eq.${encodeURIComponent(challengeId)}&player_name=eq.${encodeURIComponent(playerName)}&select=*`,
+		{ method: 'GET' }
+	);
+	if (!res.ok) {
+		throw new Error(`Failed to fetch Grid Rivals player: ${res.status}`);
+	}
+	return res.data?.[0] ?? null;
+}
+
 export type JoinChallengeOutcome =
 	| { status: 'ok'; row: PlayerRow }
 	| { status: 'duplicate' }
@@ -140,8 +159,14 @@ export async function joinChallenge(
 	return { status: 'error', httpStatus: res.status };
 }
 
-/** Marks a joined player's draft as finished, storing their submitted picks. */
-export async function submitPlayerPicks(
+/**
+ * Persists a player's currently-drafted/rerolled pick(s) as soon as they're
+ * drawn — the server's own draftPool()/rerollSlot() output, never anything
+ * client-supplied. This is what makes `picks` trustworthy by construction:
+ * finishPlayerDraft() below never takes picks from the submit request, it
+ * only flips status against whatever was already persisted here.
+ */
+export async function savePlayerPicks(
 	config: SupabaseConfig,
 	params: { challengeId: string; playerName: string; picks: GridSlot[] }
 ): Promise<PlayerRow | null> {
@@ -151,9 +176,30 @@ export async function submitPlayerPicks(
 		{
 			method: 'PATCH',
 			headers: { Prefer: 'return=representation' },
+			body: JSON.stringify({ picks: params.picks })
+		}
+	);
+	if (!res.ok) {
+		throw new Error(`Failed to save Grid Rivals draft progress: ${res.status}`);
+	}
+	return res.data?.[0] ?? null;
+}
+
+/** Marks a joined player's draft as finished. Never takes `picks` as input —
+ * see savePlayerPicks() above for why the client can't hand over identity/
+ * rating data at this final step. */
+export async function finishPlayerDraft(
+	config: SupabaseConfig,
+	params: { challengeId: string; playerName: string }
+): Promise<PlayerRow | null> {
+	const res = await restFetch<PlayerRow[]>(
+		config,
+		`/grid_rivals_players?challenge_id=eq.${encodeURIComponent(params.challengeId)}&player_name=eq.${encodeURIComponent(params.playerName)}`,
+		{
+			method: 'PATCH',
+			headers: { Prefer: 'return=representation' },
 			body: JSON.stringify({
 				status: 'done',
-				picks: params.picks,
 				submitted_at: new Date().toISOString()
 			})
 		}
@@ -164,7 +210,9 @@ export async function submitPlayerPicks(
 	return res.data?.[0] ?? null;
 }
 
-export type LockOutcome = { locked: false } | { locked: true; finalGrid: GridSlot[] };
+export type LockOutcome =
+	| { locked: false; players: PlayerRow[] }
+	| { locked: true; finalGrid: GridSlot[]; players: PlayerRow[] };
 
 /**
  * Renumbers each done player's own picks into the shared GRID_SIZE-slot grid
@@ -175,24 +223,28 @@ export type LockOutcome = { locked: false } | { locked: true; finalGrid: GridSlo
  * so two players finishing at the same instant can't both "win" the lock and
  * produce two different grids. The loser of that race just re-fetches and
  * returns whatever the winner persisted.
+ *
+ * Takes the already-fetched `challenge` rather than an id, and returns the
+ * `players` it fetches — both callers (the poll route and the submit route)
+ * already have or need the challenge row and the player list themselves, so
+ * passing/returning them here avoids fetching either twice per request.
  */
 export async function tryLockChallenge(
 	config: SupabaseConfig,
 	kv: KVNamespace,
-	challengeId: string,
+	challenge: ChallengeRow,
 	ctx?: WaitUntil
 ): Promise<LockOutcome> {
-	const challenge = await getChallenge(config, challengeId);
-	if (!challenge) return { locked: false };
+	const players = await getPlayers(config, challenge.id);
+
 	if (challenge.locked_at && challenge.final_grid) {
-		return { locked: true, finalGrid: challenge.final_grid };
+		return { locked: true, finalGrid: challenge.final_grid, players };
 	}
 
-	const players = await getPlayers(config, challengeId);
 	const allDone = players.length > 0 && players.every((p) => p.status === 'done');
 	const deadlinePassed = Date.now() > new Date(challenge.join_deadline).getTime();
 	const readyToLock = allDone && (players.length >= 3 || deadlinePassed);
-	if (!readyToLock) return { locked: false };
+	if (!readyToLock) return { locked: false, players };
 
 	const usedSlots: GridSlot[] = [];
 	for (const player of players) {
@@ -205,7 +257,7 @@ export async function tryLockChallenge(
 
 	const claim = await restFetch<ChallengeRow[]>(
 		config,
-		`/grid_rivals_challenges?id=eq.${encodeURIComponent(challengeId)}&locked_at=is.null`,
+		`/grid_rivals_challenges?id=eq.${encodeURIComponent(challenge.id)}&locked_at=is.null`,
 		{
 			method: 'PATCH',
 			headers: { Prefer: 'return=representation' },
@@ -213,11 +265,11 @@ export async function tryLockChallenge(
 		}
 	);
 	if (claim.ok && claim.data?.[0]?.final_grid) {
-		return { locked: true, finalGrid: claim.data[0].final_grid };
+		return { locked: true, finalGrid: claim.data[0].final_grid, players };
 	}
 
 	// Lost the race to claim the lock — someone else's update won, re-fetch theirs.
-	const settled = await getChallenge(config, challengeId);
-	if (settled?.final_grid) return { locked: true, finalGrid: settled.final_grid };
-	return { locked: false };
+	const settled = await getChallenge(config, challenge.id);
+	if (settled?.final_grid) return { locked: true, finalGrid: settled.final_grid, players };
+	return { locked: false, players };
 }

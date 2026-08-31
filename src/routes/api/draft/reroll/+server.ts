@@ -3,7 +3,8 @@ import { MAX_REROLLS, budgetCapRerollCost, rerollCost } from '$lib/ratingEngine/
 import { rerollSlot, type Mode2RerollComponent, type SharedCarRef } from '$lib/server/pool/reroll';
 import type { CarComponentRef, DriverRef } from '$lib/server/pool/slotBuilders';
 import { isValidMode } from '$lib/server/pool/types';
-import { requireKv } from '$lib/server/platform';
+import { getPlayer, savePlayerPicks } from '$lib/server/supabase/client';
+import { requireKv, requireSupabase } from '$lib/server/platform';
 import type { RequestHandler } from './$types';
 
 interface RerollRequestBody {
@@ -20,6 +21,10 @@ interface RerollRequestBody {
 	/** Budget Cap only, component === 'engine' | 'chassis': ceiling for the
 	 * redrawn component, computed client-side. */
 	maxCost?: number;
+	/** Grid Rivals only: when present, the rerolled slot is persisted
+	 * server-side against this challenge/player — see savePlayerPicks(). */
+	challengeId?: string;
+	playerName?: string;
 }
 
 function isCarComponentRef(value: unknown): value is CarComponentRef {
@@ -44,27 +49,27 @@ function isValidBody(value: unknown): value is RerollRequestBody {
 	if (typeof body.budgetCap !== 'boolean') return false;
 	if (body.maxCost !== undefined && typeof body.maxCost !== 'number') return false;
 
+	const hasChallengeId = typeof body.challengeId === 'string';
+	const hasPlayerName = typeof body.playerName === 'string';
+	if (hasChallengeId !== hasPlayerName) return false;
+
 	if (body.mode === 1) {
-		if (!isCarComponentRef(body.sharedCar)) return false;
-		return true;
+		return isCarComponentRef(body.sharedCar);
 	}
 
 	// mode 2
 	const component = body.component as Mode2RerollComponent | undefined;
 	if (component !== 'driver' && component !== 'engine' && component !== 'chassis') return false;
 	if (component === 'driver') {
-		if (!isCarComponentRef(body.fixedEngine) || !isCarComponentRef(body.fixedChassis)) {
-			return false;
-		}
-	} else if (component === 'engine') {
-		if (!isDriverRef(body.fixedDriver) || !isCarComponentRef(body.fixedChassis)) return false;
-	} else {
-		if (!isDriverRef(body.fixedDriver) || !isCarComponentRef(body.fixedEngine)) return false;
+		return isCarComponentRef(body.fixedEngine) && isCarComponentRef(body.fixedChassis);
 	}
-	return true;
+	if (component === 'engine') {
+		return isDriverRef(body.fixedDriver) && isCarComponentRef(body.fixedChassis);
+	}
+	return isDriverRef(body.fixedDriver) && isCarComponentRef(body.fixedEngine);
 }
 
-export const POST: RequestHandler = async ({ request, platform }) => {
+export const POST: RequestHandler = async ({ request, platform, locals }) => {
 	const kv = requireKv(platform);
 
 	const body = await request.json().catch(() => null);
@@ -111,6 +116,22 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 		},
 		platform?.context
 	);
+
+	if (body.challengeId && body.playerName) {
+		if (!locals.user) error(401, 'Sign in to draft for a Grid Rivals challenge');
+		const config = requireSupabase(platform);
+		const existing = await getPlayer(config, body.challengeId, body.playerName);
+		if (!existing) error(404, 'Not joined to this challenge');
+		if (existing.status === 'done') error(409, 'Draft already submitted');
+
+		const picks = existing.picks ? [...existing.picks] : [];
+		picks[body.slotIndex] = slot;
+		await savePlayerPicks(config, {
+			challengeId: body.challengeId,
+			playerName: body.playerName,
+			picks
+		});
+	}
 
 	return json({ slot, cost, remainingBudget: body.budgetRemaining - cost });
 };

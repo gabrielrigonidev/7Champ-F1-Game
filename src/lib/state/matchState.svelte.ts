@@ -56,6 +56,9 @@ interface RerollRequestBody {
 	/** Budget Cap only: ceiling for the redrawn item (driver, or mode 2's
 	 * engine/chassis), so the server never draws something unaffordable. */
 	maxCost?: number;
+	/** Grid Rivals only: see startDraft()'s challengeContext. */
+	challengeId?: string;
+	playerName?: string;
 }
 
 /** Which reveal card is currently on screen (and therefore reroll-eligible). */
@@ -190,6 +193,33 @@ class MatchState {
 		)
 	);
 
+	/** Grid Rivals only: each joined player's own best result, for the
+	 * head-to-head summary on the results screen. Derived from the locked
+	 * grid's `ownerName` tags rather than `challengePlayers` — whoever's own
+	 * submit happened to trigger the lock never went through the polling
+	 * loop that populates that list, so it can be empty for them; every
+	 * slot's `ownerName` is always present once the grid is locked. */
+	rivalsResults = $derived.by(() => {
+		if (!this.grid || !this.challengeId) return [];
+		const slotsByOwner: Record<string, number[]> = {};
+		for (const slot of this.grid) {
+			if (!slot.ownerName) continue;
+			(slotsByOwner[slot.ownerName] ??= []).push(slot.slotIndex);
+		}
+		return Object.entries(slotsByOwner)
+			.map(([playerName, slotIndices]) => ({
+				playerName,
+				isYou: playerName === this.challengePlayerName,
+				bestDriverPosition: standingPosition(this.driverStandingsSorted, (e) =>
+					slotIndices.includes(e.slotIndex)
+				),
+				bestConstructorPosition: standingPosition(this.constructorStandingsSorted, (e) =>
+					e.slotIndices.some((idx) => slotIndices.includes(idx))
+				)
+			}))
+			.sort((a, b) => (a.bestDriverPosition ?? 99) - (b.bestDriverPosition ?? 99));
+	});
+
 	shareGrid = $derived.by(() => {
 		if (!this.seasonComplete || this.raceHistory.length === 0) return null;
 		const emojis = this.raceHistory.map((race) => {
@@ -200,14 +230,30 @@ class MatchState {
 		return buildShareGrid(emojis, medal);
 	});
 
-	async startDraft(mode: 1 | 2, budgetCapEnabled = false) {
+	/** `challengeContext` (Grid Rivals only): tells the server to persist the
+	 * drawn player slot(s) against this challenge/player, so a later submit
+	 * can't be forged with picks that were never actually drafted. Passed
+	 * explicitly rather than read from `this.challengeId` — joinChallenge()
+	 * calls this before those fields are set. */
+	async startDraft(
+		mode: 1 | 2,
+		budgetCapEnabled = false,
+		challengeContext?: { challengeId: string; playerName: string }
+	) {
 		this.loading = true;
 		this.errorMessage = null;
 		try {
 			const res = await fetch('/api/draft/pool', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ mode, budgetCap: budgetCapEnabled })
+				body: JSON.stringify({
+					mode,
+					budgetCap: budgetCapEnabled,
+					...(challengeContext && {
+						challengeId: challengeContext.challengeId,
+						playerName: challengeContext.playerName
+					})
+				})
 			});
 			if (!res.ok) throw new Error(`draft pool request failed: ${res.status}`);
 			const data = (await res.json()) as { mode: 1 | 2; grid: GridSlot[] };
@@ -270,7 +316,7 @@ class MatchState {
 			return;
 		}
 
-		await this.startDraft(mode, budgetCapEnabled);
+		await this.startDraft(mode, budgetCapEnabled, { challengeId, playerName: joinedName });
 		if (!this.grid) return;
 		this.challengeId = challengeId;
 		this.challengeSeed = seed;
@@ -288,7 +334,9 @@ class MatchState {
 			const res = await fetch(`/api/rivals/${this.challengeId}/submit`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ playerName: this.challengePlayerName, picks: this.playerSlots })
+				// Picks aren't sent here — the server already has them from
+				// startDraft()/reroll() persisting as-drafted (see savePlayerPicks).
+				body: JSON.stringify({ playerName: this.challengePlayerName })
 			});
 			if (!res.ok) {
 				const body = (await res.json().catch(() => null)) as { message?: string } | null;
@@ -357,6 +405,11 @@ class MatchState {
 			budgetRemaining: this.budgetRemaining,
 			budgetCap: this.budgetCapEnabled
 		};
+
+		if (this.challengeId && this.challengePlayerName) {
+			body.challengeId = this.challengeId;
+			body.playerName = this.challengePlayerName;
+		}
 
 		if (this.mode === 1) {
 			body.sharedCar = {
@@ -549,7 +602,8 @@ class MatchState {
 				picks,
 				bestDriverPosition: this.bestDriverPosition,
 				bestConstructorPosition: this.bestConstructorPosition,
-				budgetCapEnabled: this.budgetCapEnabled
+				budgetCapEnabled: this.budgetCapEnabled,
+				isGridRivals: this.challengeId !== null
 			},
 			authState.supabase
 		);

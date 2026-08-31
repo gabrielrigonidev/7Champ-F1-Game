@@ -24,6 +24,7 @@ function entry(overrides: Partial<AlbumEntry> = {}): AlbumEntry {
 		rarityScore: 0,
 		rare: false,
 		budgetCapEnabled: false,
+		isGridRivals: false,
 		...overrides
 	};
 }
