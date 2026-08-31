@@ -94,85 +94,89 @@
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
-<div class="top-stripe"></div>
+<div class="app-shell">
+	<div class="top-stripe"></div>
 
-<header class="topbar speed-stripes">
-	<div class="topbar-inner">
-		<a class="brand" href={resolve('/')}>
-			<img class="brand-icon" src={brandIcon} alt="" />
-			7CHAMP
-		</a>
-		<div class="header-right">
-			<span class="seasons-stat"
-				><span class="dot"></span>Seasons:
-				<strong>{matchHistoryState?.entries.length ?? 0}</strong></span
+	<header class="topbar speed-stripes">
+		<div class="topbar-inner">
+			<a class="brand" href={resolve('/')}>
+				<img class="brand-icon" src={brandIcon} alt="" />
+				7CHAMP
+			</a>
+			<div class="header-right">
+				<span class="seasons-stat"
+					><span class="dot"></span>Seasons:
+					<strong>{matchHistoryState?.entries.length ?? 0}</strong></span
+				>
+				<nav>
+					<a href={resolve('/rivals')}>Rivals</a>
+					<a href={resolve('/album')}>Album</a>
+					<a href={resolve('/history')}>History</a>
+				</nav>
+				{#if authState.isLoggedIn}
+					<div class="account-group">
+						<a class="account-control" href={resolve('/profile')}>
+							{authState.user?.user_metadata?.full_name ?? authState.user?.email ?? 'Profile'}
+						</a>
+						<button class="account-control" onclick={() => authState.signOut()}>Sign out</button>
+					</div>
+				{:else}
+					<a class="account-control" href={resolve('/login')}>Sign in</a>
+				{/if}
+			</div>
+
+			<button
+				class="menu-toggle"
+				class:open={mobileMenuOpen}
+				aria-label="Menu"
+				aria-expanded={mobileMenuOpen}
+				onclick={() => (mobileMenuOpen = !mobileMenuOpen)}
 			>
-			<nav>
-				<a href={resolve('/rivals')}>Rivals</a>
-				<a href={resolve('/album')}>Album</a>
-				<a href={resolve('/history')}>History</a>
-			</nav>
-			{#if authState.isLoggedIn}
-				<div class="account-group">
-					<a class="account-control" href={resolve('/profile')}>
+				<span></span>
+				<span></span>
+				<span></span>
+			</button>
+		</div>
+
+		{#if mobileMenuOpen}
+			<div class="mobile-menu">
+				<span class="seasons-stat"
+					><span class="dot"></span>Seasons:
+					<strong>{matchHistoryState?.entries.length ?? 0}</strong></span
+				>
+				<nav>
+					<a href={resolve('/rivals')}>Rivals</a>
+					<a href={resolve('/album')}>Album</a>
+					<a href={resolve('/history')}>History</a>
+				</nav>
+				{#if authState.isLoggedIn}
+					<a href={resolve('/profile')}>
 						{authState.user?.user_metadata?.full_name ?? authState.user?.email ?? 'Profile'}
 					</a>
-					<button class="account-control" onclick={() => authState.signOut()}>Sign out</button>
-				</div>
-			{:else}
-				<a class="account-control" href={resolve('/login')}>Sign in</a>
-			{/if}
-		</div>
+					<button
+						class="account-control"
+						onclick={() => {
+							authState.signOut();
+							mobileMenuOpen = false;
+						}}
+					>
+						Sign out
+					</button>
+				{:else}
+					<a href={resolve('/login')}>Sign in</a>
+				{/if}
+			</div>
+		{/if}
+	</header>
 
-		<button
-			class="menu-toggle"
-			class:open={mobileMenuOpen}
-			aria-label="Menu"
-			aria-expanded={mobileMenuOpen}
-			onclick={() => (mobileMenuOpen = !mobileMenuOpen)}
-		>
-			<span></span>
-			<span></span>
-			<span></span>
-		</button>
+	<div class="page-content">
+		{@render children()}
 	</div>
 
-	{#if mobileMenuOpen}
-		<div class="mobile-menu">
-			<span class="seasons-stat"
-				><span class="dot"></span>Seasons:
-				<strong>{matchHistoryState?.entries.length ?? 0}</strong></span
-			>
-			<nav>
-				<a href={resolve('/rivals')}>Rivals</a>
-				<a href={resolve('/album')}>Album</a>
-				<a href={resolve('/history')}>History</a>
-			</nav>
-			{#if authState.isLoggedIn}
-				<a href={resolve('/profile')}>
-					{authState.user?.user_metadata?.full_name ?? authState.user?.email ?? 'Profile'}
-				</a>
-				<button
-					class="account-control"
-					onclick={() => {
-						authState.signOut();
-						mobileMenuOpen = false;
-					}}
-				>
-					Sign out
-				</button>
-			{:else}
-				<a href={resolve('/login')}>Sign in</a>
-			{/if}
-		</div>
-	{/if}
-</header>
-
-{@render children()}
-
-<footer class="site-footer">
-	<a href={resolve('/privacy')}>Privacy Policy</a>
-</footer>
+	<footer class="site-footer">
+		<a href={resolve('/privacy')}>Privacy Policy</a>
+	</footer>
+</div>
 
 <ToastStack />
 
@@ -181,6 +185,21 @@
 {/if}
 
 <style>
+	/* Pins the footer to the bottom of the viewport on short pages (a draft
+	   screen, a single race card) instead of it trailing right after the
+	   content and floating alone in whatever empty space is left above the
+	   real bottom edge — on tall pages this has no effect, footer just
+	   follows the content as normal. */
+	.app-shell {
+		display: flex;
+		flex-direction: column;
+		min-height: 100vh;
+	}
+
+	.page-content {
+		flex: 1;
+	}
+
 	.top-stripe {
 		height: 6px;
 		background-image: repeating-linear-gradient(to right, var(--accent) 0 16px, #f2f2f5 16px 32px);

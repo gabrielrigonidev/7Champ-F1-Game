@@ -6,7 +6,7 @@
 
 <main>
 	<h1>Privacy Policy</h1>
-	<p class="updated">Last updated: 27 August 2026</p>
+	<p class="updated">Last updated: 30 August 2026</p>
 
 	<section>
 		<h2>What we collect</h2>
@@ -51,8 +51,9 @@
 	<section>
 		<h2>Your choices</h2>
 		<p>
-			You can update your display name and country any time from your profile page. To delete your
-			account and associated data, contact us at the address below.
+			You can update your display name and country any time from your profile page. You can also
+			permanently delete your account — profile, Match History, Sticker Album, and achievements —
+			yourself from your profile page's "Danger zone", or by contacting us at the address below.
 		</p>
 	</section>
 

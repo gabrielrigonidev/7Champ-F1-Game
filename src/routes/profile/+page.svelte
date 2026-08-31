@@ -1,14 +1,36 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { authState } from '$lib/state/authState.svelte';
 	import { profileState } from '$lib/state/profileState.svelte';
 	import { toastState } from '$lib/state/toastState.svelte';
 	import { COUNTRIES } from '$lib/countries';
 	import Seo from '$lib/components/Seo.svelte';
+	import DeleteAccountConfirm from '$lib/components/DeleteAccountConfirm.svelte';
 
 	let username = $state('');
 	let country = $state('');
 	let initialized = $state(false);
+
+	let showDeleteConfirm = $state(false);
+	let deleting = $state(false);
+
+	async function deleteAccount() {
+		deleting = true;
+		try {
+			const res = await fetch('/api/account/delete', { method: 'POST' });
+			if (!res.ok) throw new Error(`delete failed: ${res.status}`);
+			showDeleteConfirm = false;
+			await authState.signOut();
+			toastState.success('Your account has been deleted.');
+			await goto(resolve('/'));
+		} catch {
+			toastState.error("Couldn't delete your account — try again in a moment.");
+		} finally {
+			deleting = false;
+		}
+	}
 
 	onMount(async () => {
 		if (!authState.supabase) return;
@@ -71,8 +93,27 @@
 				{profileState.saving ? 'Saving…' : 'Save profile'}
 			</button>
 		</form>
+
+		<section class="danger-zone">
+			<h2>Danger zone</h2>
+			<p class="subtitle">
+				Permanently deletes your profile, Match History, Sticker Album, and achievements. This can't
+				be undone.
+			</p>
+			<button class="btn btn-secondary" onclick={() => (showDeleteConfirm = true)}>
+				Delete account
+			</button>
+		</section>
 	{/if}
 </main>
+
+{#if showDeleteConfirm}
+	<DeleteAccountConfirm
+		{deleting}
+		onConfirm={deleteAccount}
+		onCancel={() => (showDeleteConfirm = false)}
+	/>
+{/if}
 
 <style>
 	main {
@@ -126,5 +167,16 @@
 
 	.error {
 		color: var(--accent);
+	}
+
+	.danger-zone {
+		margin-top: 2.5rem;
+		padding-top: 1.5rem;
+		border-top: 1px solid var(--border);
+	}
+
+	.danger-zone h2 {
+		font-size: 1rem;
+		margin-bottom: 0.5rem;
 	}
 </style>

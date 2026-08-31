@@ -130,7 +130,12 @@
 						{#each matchHistoryState.entries as entry, i (entry.id)}
 							<tr in:fly={{ y: 8, duration: 200, delay: i * 40 }}>
 								<td>{new Date(entry.completedAt).toLocaleDateString()}</td>
-								<td>{MODE_NAMES[entry.mode]}</td>
+								<td>
+									{MODE_NAMES[entry.mode]}
+									{#if entry.isGridRivals}
+										<span class="pill rivals-pill">Grid Rivals</span>
+									{/if}
+								</td>
 								<td>
 									{#each groupPicksByCar(entry.picks) as group, gi (gi)}
 										<div>
@@ -224,6 +229,14 @@
 
 	.empty {
 		color: var(--text-dim);
+	}
+
+	.rivals-pill {
+		margin-left: 0.4rem;
+		font-size: 0.7rem;
+		padding: 0.15rem 0.55rem;
+		color: var(--accent-hover);
+		border-color: var(--accent);
 	}
 
 	.won-cell {

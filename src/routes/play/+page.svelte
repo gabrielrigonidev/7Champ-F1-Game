@@ -554,6 +554,46 @@
 				</span>
 			</div>
 
+			{#if matchState.challengeId && matchState.rivalsResults.length > 1}
+				<div class="rivals-results">
+					<h3>Grid Rivals</h3>
+					<div class="table-scroll">
+						<table>
+							<thead>
+								<tr>
+									<th>#</th>
+									<th>Player</th>
+									<th>Drivers</th>
+									<th>Constructors</th>
+								</tr>
+							</thead>
+							<tbody>
+								{#each matchState.rivalsResults as result, i (result.playerName)}
+									<tr class:player={result.isYou}>
+										<td>{i + 1}</td>
+										<td>
+											<span class="standing-name">
+												{#if i === 0}
+													<PixelArt
+														rows={TROPHY_ROWS}
+														palette={TROPHY_PALETTE}
+														cell={1.3}
+														label="Winner"
+													/>
+												{/if}
+												{result.isYou ? 'You' : result.playerName}
+											</span>
+										</td>
+										<td>P{result.bestDriverPosition ?? '—'}</td>
+										<td>P{result.bestConstructorPosition ?? '—'}</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+				</div>
+			{/if}
+
 			<div class="scoreboards">
 				<div>
 					<h3>Drivers</h3>
@@ -1070,6 +1110,10 @@
 		gap: 0.75rem;
 		flex-wrap: wrap;
 		margin-bottom: 1rem;
+	}
+
+	.rivals-results {
+		margin-bottom: 1.5rem;
 	}
 
 	.scoreboards {
